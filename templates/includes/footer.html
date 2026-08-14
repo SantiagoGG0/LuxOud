@@ -1,0 +1,34 @@
+<footer class="lo-footer">
+  <div class="lo-footer__grid">
+    <div>
+      <div class="lo-brand lo-brand--footer">
+        <span class="lo-brand__badge">LO</span>
+        <span class="lo-brand__name">LUX OUD</span>
+      </div>
+      <p class="lo-footer__blurb">Perfumería original en Medellín, Colombia. Fragancias 100% auténticas, verificadas una por una.</p>
+    </div>
+    <div class="lo-footer__col">
+      <div class="lo-footer__heading">TIENDA</div>
+      <a href="{% url 'catalog:home' %}">Inicio</a>
+      <a href="{% url 'catalog:catalog' %}">Catálogo</a>
+      <a href="{% url 'catalog:home' %}#familias">Familias olfativas</a>
+      <a href="{% url 'catalog:home' %}#casas">Casas de perfume</a>
+    </div>
+    <div class="lo-footer__col">
+      <div class="lo-footer__heading">CONFIANZA</div>
+      <span>Garantía de autenticidad</span>
+      <span>Envíos y devoluciones</span>
+      <span>Medios de pago</span>
+    </div>
+    <div class="lo-footer__col">
+      <div class="lo-footer__heading">CONTACTO</div>
+      <a href="{{ site_settings.whatsapp_link }}" target="_blank" rel="noreferrer">WhatsApp</a>
+      <span>@{{ site_settings.instagram_handle }}</span>
+      <span>Medellín, Colombia</span>
+    </div>
+  </div>
+  <div class="lo-footer__bottom">
+    <span>© 2026 LUX OUD · MEDELLÍN, COLOMBIA</span>
+    <span>ENVÍOS 2–5 DÍAS HÁBILES · GARANTÍA DE AUTENTICIDAD</span>
+  </div>
+</footer>

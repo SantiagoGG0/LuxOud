@@ -1,0 +1,52 @@
+{% extends "admin/base_site.html" %}
+{% load i18n l10n jazzmin %}
+{% get_jazzmin_ui_tweaks as jazzmin_ui %}
+
+{% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} excel-export-form{% endblock %}
+
+{% block breadcrumbs %}
+<ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{% url 'admin:index' %}">{% trans 'Home' %}</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a></li>
+    <li class="breadcrumb-item"><a href="../">{{ opts.verbose_name_plural|capfirst }}</a></li>
+    <li class="breadcrumb-item active">{% trans 'Descargar a Excel' %}</li>
+</ol>
+{% endblock %}
+
+{% block content_title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="card card-outline">
+        <div class="card-header with-border">
+            <h4 class="card-title">{{ title }}</h4>
+        </div>
+        <div class="card-body">
+            <p>Se exportarán <strong>{{ queryset|length }}</strong> registro{{ queryset|length|pluralize }}. Elige qué columnas incluir en el archivo:</p>
+            <form method="post">
+                {% csrf_token %}
+                {% for obj in queryset %}
+                    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ obj.pk|unlocalize }}">
+                {% endfor %}
+                <input type="hidden" name="action" value="export_excel">
+
+                <div class="row">
+                    {% for column in columns %}
+                        <div class="col-12 col-sm-6 col-md-4">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="col-{{ column.key }}" name="columns" value="{{ column.key }}" checked>
+                                <label class="form-check-label" for="col-{{ column.key }}">{{ column.label }}</label>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <div class="form-group mt-4">
+                    <input type="submit" name="apply" class="btn {{ jazzmin_ui.button_classes.primary }}" value="Descargar Excel">
+                    <a href="../" class="btn {{ jazzmin_ui.button_classes.secondary }}">Cancelar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

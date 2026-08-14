@@ -1,0 +1,290 @@
+{% extends "base.html" %}
+{% load static catalog_extras %}
+{% block title %}{{ product.name }} — {{ product.brand.name }} — Lux Oud{% endblock %}
+{% block meta_description %}{{ product.name }} de {{ product.brand.name }}. {{ product.description|truncatechars:150 }}{% endblock %}
+{% block og_type %}product{% endblock %}
+{% block og_title %}{{ product.name }} — {{ product.brand.name }} — Lux Oud{% endblock %}
+{% block og_description %}{{ product.description|truncatechars:150 }}{% endblock %}
+{% block og_image %}{% if product.main_image %}<meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{{ product.main_image.url }}">{% endif %}{% endblock %}
+{% block extra_head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Product",
+  "name": "{{ product.name|escapejs }}",
+  "brand": { "@type": "Brand", "name": "{{ product.brand.name|escapejs }}" },
+  "description": "{{ product.description|escapejs }}",
+  {% if product.main_image %}"image": "{{ request.scheme }}://{{ request.get_host }}{{ product.main_image.url }}",{% endif %}
+  "offers": {
+    "@type": "Offer",
+    "priceCurrency": "COP",
+    "price": "{{ selected_price }}",
+    "availability": "{% if product.stock == 0 %}https://schema.org/OutOfStock{% else %}https://schema.org/InStock{% endif %}"
+  }{% if product.reviews_count > 0 %},
+  "aggregateRating": {
+    "@type": "AggregateRating",
+    "ratingValue": "{{ product.rating_avg }}",
+    "reviewCount": "{{ product.reviews_count }}"
+  }{% endif %}
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "Inicio", "item": "{{ request.scheme }}://{{ request.get_host }}{% url 'catalog:home' %}"},
+    {"@type": "ListItem", "position": 2, "name": "Catálogo", "item": "{{ request.scheme }}://{{ request.get_host }}{% url 'catalog:catalog' %}"},
+    {"@type": "ListItem", "position": 3, "name": "{{ product.name|escapejs }}", "item": "{{ request.scheme }}://{{ request.get_host }}{{ product.get_absolute_url }}"}
+  ]
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<div data-pd>
+  <div class="lo-breadcrumb">
+    <div class="lo-wrap lo-breadcrumb__inner">
+      <span onclick="location.href='{% url 'catalog:home' %}'">INICIO</span><span>/</span>
+      <span onclick="location.href='{% url 'catalog:catalog' %}'">CATÁLOGO</span><span>/</span>
+      <span>{{ product.name|upper }}</span>
+    </div>
+  </div>
+
+  <section class="lo-pd">
+    <div class="lo-wrap lo-pd__grid">
+      <div class="lo-pd__gallery">
+        <div class="lo-pd__main-photo placeholder-tile">
+          {% if product.main_image %}
+            <img data-pd-main-img src="{{ product.main_image.url }}" alt="{{ product.name }}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+          {% else %}
+            <img data-pd-main-img src="" alt="{{ product.name }}" style="display:none">
+            <span>foto de producto — 1400×1750</span>
+          {% endif %}
+          {% if product.tag != "none" %}
+            <span class="lo-pd__badge">{% if product.tag == "bestseller" %}MÁS VENDIDO{% else %}NUEVO{% endif %}</span>
+          {% endif %}
+        </div>
+        <div class="lo-pd__thumbs">
+          <div class="lo-pd__thumb placeholder-tile is-active" data-gallery-thumb data-src="{% if product.main_image %}{{ product.main_image.url }}{% endif %}">
+            {% if not product.main_image %}<span>ángulo 1</span>{% endif %}
+          </div>
+          <div class="lo-pd__thumb placeholder-tile" data-gallery-thumb data-src="{% if product.alt_image_1 %}{{ product.alt_image_1.url }}{% endif %}">
+            {% if product.alt_image_1 %}<img src="{{ product.alt_image_1.url }}" alt="{{ product.name }} — ángulo 2" style="width:100%;height:100%;object-fit:cover">{% else %}<span>ángulo 2</span>{% endif %}
+          </div>
+          <div class="lo-pd__thumb placeholder-tile" data-gallery-thumb data-src="{% if product.alt_image_2 %}{{ product.alt_image_2.url }}{% endif %}">
+            {% if product.alt_image_2 %}<img src="{{ product.alt_image_2.url }}" alt="{{ product.name }} — empaque" style="width:100%;height:100%;object-fit:cover">{% else %}<span>empaque</span>{% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="lo-pd__info">
+        <div class="lo-pd__house">
+          <span class="lo-pd__house-logo">
+            {% if product.brand.banner_image %}<img src="{{ product.brand.banner_image.url }}" alt="{{ product.brand.name }}" style="width:100%;height:100%;object-fit:contain">{% else %}<span style="font-size:8px;color:var(--muted-3);text-align:center;line-height:1.4">logo<br>marca</span>{% endif %}
+          </span>
+          {% with fam=product.accord|first %}{% if fam %}<span class="lo-pd__concentration">{{ fam.name }}</span>{% endif %}{% endwith %}
+        </div>
+
+        <h1>{{ product.name }}</h1>
+        <div class="lo-pd__rating">
+          <span class="lo-stars">{% for i in "12345" %}{% if forloop.counter <= product.rating_rounded %}★{% else %}☆{% endif %}{% endfor %}</span>
+          <span>{{ product.rating_avg }} · {{ product.reviews_count }} reseñas</span>
+        </div>
+        <p class="lo-pd__desc">{{ product.description }}</p>
+
+        <div class="lo-pd__price-row">
+          <span class="lo-pd__price" data-pd-price>{{ selected_price|cop }}</span>
+          <span class="lo-pd__stock">
+            <span class="lo-pd__stock-dot" style="background:{% if product.stock == 0 %}var(--danger){% else %}var(--ok){% endif %}"></span>
+            <span>{% if product.stock == 0 %}Sin stock — avísame cuando llegue{% else %}{{ product.stock }} unidades disponibles{% endif %}</span>
+          </span>
+        </div>
+
+        <form data-add-to-cart action="{% url 'orders:api_add_to_cart' %}" method="post" class="lo-pd__buy">
+          {% csrf_token %}
+          <input type="hidden" name="product_id" value="{{ product.id }}">
+          <input type="hidden" name="size" value="{{ selected_size }}">
+          <input type="hidden" name="qty" value="1">
+
+          <div>
+            <div class="lo-pd__field-title">TAMAÑO</div>
+            <div class="lo-size-options">
+              {% for sp in product.size_prices.all %}
+                <span class="lo-size-option{% if sp.size == selected_size %} is-selected{% endif %}" data-size-option data-size="{{ sp.size }}" data-price="{{ sp.sale_price|cop }}">
+                  <strong>{{ sp.size }} ml</strong>
+                  <em>{{ sp.sale_price|cop }}</em>
+                </span>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="lo-pd__actions-row">
+            <span class="qty-stepper qty-stepper--lg">
+              <button type="button" data-qty-dec aria-label="Menos">−</button>
+              <span class="qty-stepper__val" data-qty-val>1</span>
+              <button type="button" data-qty-inc aria-label="Más">+</button>
+            </span>
+            {% if product.stock == 0 %}
+              <span class="lo-pd__add btn-disabled">Agotado</span>
+            {% else %}
+              <button type="submit" class="lo-pd__add">Añadir al carrito</button>
+            {% endif %}
+          </div>
+          <a href="{{ site_settings.whatsapp_link }}" target="_blank" rel="noreferrer" class="lo-pd__whatsapp-link">¿Dudas? Escríbenos por WhatsApp</a>
+        </form>
+
+        <div class="lo-pd__specs">
+          <div class="lo-pd__specs-head"><span>FICHA TÉCNICA</span><span>DATOS VERIFICADOS</span></div>
+          {% for s in specs %}
+            <div class="lo-spec-row"><span>{{ s.k|upper }}</span><span>{{ s.v }}</span></div>
+          {% endfor %}
+          <div class="lo-pd__projection-row">
+            <span>
+              <span style="font-size:10px;letter-spacing:.14em;color:var(--muted-3)">PROYECCIÓN</span>
+              <span class="lo-bar-track"><span class="lo-bar-fill" data-reveal="bar" data-w="{{ product.projection }}"></span></span>
+            </span>
+            <span>{{ product.projection_label }}</span>
+          </div>
+        </div>
+
+        <div class="lo-pd__payments">
+          <div class="lo-pd__payments-head"><span>MEDIOS DE PAGO</span><span>PAGO SEGURO</span></div>
+          <div class="lo-payment-logos">
+            {% for label in "Tarjeta de crédito,Tarjeta débito,PSE,Nequi,Daviplata,Bancolombia,Efecty,Contraentrega"|split:"," %}
+              <span class="lo-payment-logo" title="{{ label }}">logo</span>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-pad" style="border-top:1px solid var(--hairline)">
+    <div class="lo-wrap">
+      <div class="lo-pyramid-head" data-reveal>
+        <div>
+          <div class="eyebrow"><span class="eyebrow__rule"></span><span class="eyebrow__text">NOTAS EN EL TIEMPO</span></div>
+          <h2>Cómo evoluciona<br>en tu piel</h2>
+        </div>
+        <p>Las notas no aparecen todas a la vez. Toca cada etapa para ver qué se siente y cuándo, durante {{ product.longevity|default:"su duración en piel" }}.</p>
+      </div>
+
+      <div class="lo-timeline" data-reveal>
+        <div class="lo-timeline__track"></div>
+        {% for stage in pyramid %}
+          <div class="lo-timeline__node{% if forloop.first %} is-active{% endif %}" data-stage-trigger data-stage-index="{{ forloop.counter0 }}">
+            <span class="lo-timeline__dot"></span>
+            <div class="lo-timeline__content">
+              <b>{{ stage.label|upper }}</b>
+              <em>{{ stage.time }}</em>
+              <div class="lo-timeline__notes">
+                {% for n in stage.notes %}<span>{{ n }}</span>{% endfor %}
+              </div>
+              <p>
+                {% if stage.key == "salida" %}Lo primero que se percibe: notas ligeras y volátiles.
+                {% elif stage.key == "corazon" %}El cuerpo de la fragancia, donde se define su carácter.
+                {% else %}La estela final que queda en la piel y en la ropa.{% endif %}
+              </p>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+
+      <div class="lo-evolution">
+        <div class="lo-evolution__head"><span>EVOLUCIÓN EN PIEL</span><span>REPARTO POR FAMILIA</span></div>
+        <div class="lo-evolution__bars">
+          {% for row in accord_rows %}
+            <div class="lo-evolution__seg" style="flex-grow:1">
+              <span class="lo-evolution__seg-fill" data-reveal="bar" data-w="100" style="background:linear-gradient(rgba(0,0,0,.18),rgba(0,0,0,.18)),{{ row.family.color }}"></span>
+              <span class="lo-evolution__seg-label">
+                <b>{{ row.family.name|upper }}</b>
+                <em>{{ row.pct }}%</em>
+              </span>
+            </div>
+          {% endfor %}
+        </div>
+        <div class="lo-evolution__foot"><span>DURACIÓN EN PIEL</span><span>{{ product.longevity|default:"—" }}</span></div>
+      </div>
+
+      <div class="lo-pd__accord-uso">
+        <div class="lo-accord-col">
+          <div class="lo-label">FAMILIAS OLFATIVAS</div>
+          {% for row in accord_rows %}
+            <div class="lo-accord-row">
+              <i style="background:{{ row.family.color }}"></i>
+              <b>{{ row.family.name }}</b>
+              <span>{{ row.pct }}%</span>
+            </div>
+          {% endfor %}
+        </div>
+        <div class="lo-uso-col">
+          <div class="lo-label">CUÁNDO USARLO</div>
+          {% for row in usage_rows %}
+            <div class="lo-uso-row">
+              <div class="lo-uso-row__label">{{ row.key }}</div>
+              <div class="lo-uso-opts">
+                {% for value, label in row.options %}
+                  <span class="lo-uso-opt{% if value == row.selected %} is-on{% endif %}">{{ label }}</span>
+                {% endfor %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-pad lo-accordions" style="border-top:1px solid var(--hairline)">
+    <div class="lo-wrap">
+      <div class="lo-accordion">
+        <div class="lo-accordion__head" data-accordion-toggle><span>Envíos y devoluciones</span><span class="lo-accordion__sign">+</span></div>
+        <div class="lo-accordion__body"><p>Despachamos en 24 horas hábiles desde Medellín. Entrega nacional entre 2 y 5 días hábiles con guía rastreable. Cambios dentro de los 5 días siguientes si el sello no ha sido retirado.</p></div>
+      </div>
+      <div class="lo-accordion">
+        <div class="lo-accordion__head" data-accordion-toggle><span>Garantía de autenticidad</span><span class="lo-accordion__sign">+</span></div>
+        <div class="lo-accordion__body"><p>Cada unidad se verifica por lote, código de barras y calidad de atomizador antes de salir. Si dudas de tu botella, te devolvemos el 100% del dinero.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-pad lo-reviews-related" style="border-top:1px solid var(--hairline)">
+    <div class="lo-wrap lo-reviews-related__grid">
+      <div class="lo-reviews-col">
+        <h2>Reseñas de clientes</h2>
+        <div class="lo-reviews-col__rating">
+          <span class="lo-stars">{% for i in "12345" %}{% if forloop.counter <= product.rating_rounded %}★{% else %}☆{% endif %}{% endfor %}</span>
+          <span style="font-size:11px;color:var(--muted)">{{ product.rating_avg }} DE 5 · {{ product.reviews_count }} RESEÑAS</span>
+        </div>
+        <div class="lo-reviews-grid">
+          {% for r in reviews %}
+            <div class="lo-review">
+              <div class="lo-review__head"><span>{{ r.name }}</span><span>HACE {{ r.created_at|timesince|upper }}</span></div>
+              <span class="lo-review__stars">{% for i in "12345" %}{% if forloop.counter <= r.rating %}★{% else %}☆{% endif %}{% endfor %}</span>
+              <p>{{ r.comment }}</p>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="lo-related-col">
+        <div class="lo-label">TAMBIÉN TE PUEDE GUSTAR</div>
+        <div class="lo-related-grid">
+          {% for r in related_products %}
+            <a href="{{ r.get_absolute_url }}" class="lo-related-item">
+              <span class="lo-related-item__img placeholder-tile">
+                {% if r.main_image %}<img src="{{ r.main_image.url }}" alt="{{ r.name }}" style="width:100%;height:100%;object-fit:cover">{% else %}<span>foto</span>{% endif %}
+              </span>
+              <span class="lo-related-item__meta">
+                <span class="lo-related-item__brand">{{ r.brand.name|upper }}</span>
+                <span class="lo-related-item__name">{{ r.name }}</span>
+                {% with fam=r.accord|first %}<span class="lo-related-item__fam">{% if fam %}{{ fam.name }} · {% endif %}{{ r.longevity }}</span>{% endwith %}
+              </span>
+              <span class="lo-related-item__price">{{ r.price_from|cop }}</span>
+            </a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

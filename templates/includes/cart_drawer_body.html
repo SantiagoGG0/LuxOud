@@ -1,0 +1,46 @@
+{% load catalog_extras %}
+<div class="cart-drawer__lines">
+  {% if cart.is_empty %}
+    <div class="cart-empty">
+      <div class="cart-empty__title">Tu carrito está vacío</div>
+      <button type="button" class="cart-empty__link" data-close-overlays>Seguir explorando</button>
+    </div>
+  {% else %}
+    {% for line in cart.lines %}
+      <div class="cart-line">
+        <div class="cart-line__img img-slot">
+          {% if line.product.main_image %}
+            <img src="{{ line.product.main_image.url }}" alt="{{ line.product.name }}">
+          {% else %}
+            <span class="placeholder">foto</span>
+          {% endif %}
+        </div>
+        <div class="cart-line__info">
+          <span class="cart-line__brand">{{ line.product.brand.name }}</span>
+          <span class="cart-line__name">{{ line.product.name }}</span>
+          <span class="cart-line__size">{{ line.size }} ml</span>
+          <span class="qty-stepper qty-stepper--sm" data-cart-qty data-key="{{ line.key }}">
+            <button type="button" data-cart-qty-delta="-1" aria-label="Quitar una unidad">−</button>
+            <span class="qty-stepper__val">{{ line.qty }}</span>
+            <button type="button" data-cart-qty-delta="1" aria-label="Agregar una unidad">+</button>
+          </span>
+        </div>
+        <div class="cart-line__side">
+          <button type="button" class="cart-line__remove" data-cart-remove data-key="{{ line.key }}" aria-label="Quitar">✕</button>
+          <span class="cart-line__total">{{ line.line_total|cop }}</span>
+        </div>
+      </div>
+    {% endfor %}
+  {% endif %}
+</div>
+{% if not cart.is_empty %}
+  <div class="cart-drawer__footer">
+    <div class="cart-drawer__subtotal"><span>Subtotal</span><span>{{ cart.total|cop }}</span></div>
+    <p class="cart-drawer__note">El pago y el envío se coordinan directamente por WhatsApp.</p>
+    <form method="post" action="{% url 'orders:checkout_whatsapp' %}">
+      {% csrf_token %}
+      <button type="submit" class="btn-dark btn-block">Finalizar por WhatsApp</button>
+    </form>
+    <button type="button" class="btn-line btn-block" data-close-overlays>Seguir comprando</button>
+  </div>
+{% endif %}

@@ -1,0 +1,54 @@
+{% load catalog_extras %}
+<div class="lo-card"{% if tab_item %} data-tab-item data-tags="{% if product.is_bestseller %}best {% endif %}{% if product.is_new %}new{% endif %}"{% endif %}>
+  <a href="{{ product.get_absolute_url }}" class="lo-card__cover" aria-label="{{ product.name }}"></a>
+  <div class="lo-card__media placeholder-tile">
+    {% if product.main_image %}
+      <img src="{{ product.main_image.url }}" alt="{{ product.name }}" loading="lazy">
+    {% else %}
+      <span>foto de producto</span>
+    {% endif %}
+    <div class="lo-card__badges">
+      {% if product.is_bestseller %}<span class="lo-badge-tag lo-badge-tag--best">MÁS VENDIDO</span>{% endif %}
+      {% if not product.is_bestseller and product.is_new %}<span class="lo-badge-tag lo-badge-tag--new">NUEVO</span>{% endif %}
+    </div>
+    <span class="lo-card__stock" style="background:{% if product.stock == 0 %}rgba(20,18,15,.9){% else %}rgba(255,255,255,.9){% endif %};color:{% if product.stock == 0 %}#F7F6F3{% else %}#4A4640{% endif %}">
+      {% if product.stock == 0 %}AGOTADO{% elif product.stock <= 5 %}ÚLTIMAS {{ product.stock }}{% else %}{{ product.stock }} EN STOCK{% endif %}
+    </span>
+  </div>
+  <div class="lo-card__body">
+    <div class="lo-card__row">
+      <span class="lo-card__brand">{{ product.brand.name|upper }}</span>
+      {% with fam=product.accord|first %}{% if fam %}<span class="lo-card__family">{{ fam.name }}</span>{% endif %}{% endwith %}
+    </div>
+    <h3 class="lo-card__name">{{ product.name }}</h3>
+    <div class="lo-catalog-meta">
+      <span>{{ product.release_year|default:"—" }}</span>
+      <span>{{ product.country|default:"—" }}</span>
+      <span>{{ product.longevity|default:"—" }}</span>
+    </div>
+    <div class="lo-card__projection">
+      <span>PROYECCIÓN</span>
+      <span class="lo-bar-track lo-bar-track--sm"><span class="lo-bar-fill" data-reveal="bar" data-w="{{ product.projection }}"></span></span>
+      <span style="font-size:10px;color:var(--muted)">{{ product.projection_label }}</span>
+    </div>
+    <div class="lo-card__rating">
+      <span class="lo-stars">{% for i in "12345" %}{% if forloop.counter <= product.rating_rounded %}★{% else %}☆{% endif %}{% endfor %}</span>
+      <span style="font-size:10px;color:var(--muted-3)">({{ product.reviews_count }})</span>
+    </div>
+    <div class="lo-card__price-row">
+      <span class="lo-card__price">{{ product.price_from|cop }}</span>
+      <span class="lo-card__cc">{{ product.get_concentration_display|default:"" }}</span>
+    </div>
+    {% if product.stock == 0 %}
+      <span class="lo-card__add btn-disabled">Agotado</span>
+    {% else %}
+      <form data-add-to-cart action="{% url 'orders:api_add_to_cart' %}" method="post" class="lo-card__add-form">
+        {% csrf_token %}
+        <input type="hidden" name="product_id" value="{{ product.id }}">
+        <input type="hidden" name="size" value="{{ product.min_size }}">
+        <input type="hidden" name="qty" value="1">
+        <button type="submit" class="lo-card__add" style="width:100%;border:1px solid var(--ink)">Añadir al carrito</button>
+      </form>
+    {% endif %}
+  </div>
+</div>

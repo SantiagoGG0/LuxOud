@@ -1,0 +1,178 @@
+/* Lux Oud admin — dark theme, built on top of Jazzmin's "darkly" Bootswatch
+   base (a real dark theme designed from scratch, not a light theme fought
+   into looking dark). This file only adds brand accents + reinforces
+   borders/contrast on top of what darkly already gets right. */
+
+:root {
+  --lux-ink: #0e0e10;        /* sidebar / navbar */
+  --lux-bg: #1a1b1e;         /* page background */
+  --lux-surface: #222327;    /* cards, inputs */
+  --lux-surface-2: #2b2c31;  /* table header row, hovered rows */
+  --lux-border: #45464c;     /* visible border on every control */
+  --lux-border-soft: #34353a;
+  --lux-text: #e9e9ec;
+  --lux-text-dim: #a8a9ae;
+  --lux-silver: #9AA0A8;
+}
+
+html { color-scheme: dark; }
+
+body, .app-wrapper, .app-main, .app-content, .content-wrapper, .content,
+.container-fluid,
+.bg-body-secondary, .bg-body-tertiary, .bg-body {
+  background-color: var(--lux-bg) !important;
+  color: var(--lux-text) !important;
+}
+
+/* Login page: same dark surface + visible border as the rest of the admin,
+   and make sure the submit button text is never dark-on-dark. */
+.login-page, .register-page { background-color: var(--lux-bg) !important; }
+.login-box .card, .login-card-body, .card-body.login-card-body {
+  background-color: var(--lux-surface) !important;
+  border: 1px solid var(--lux-border) !important;
+}
+.login-page .btn, .register-page .btn,
+.btn-outline-dark, .btn-outline-secondary {
+  color: var(--lux-text) !important;
+  border-color: var(--lux-border) !important;
+}
+.btn-outline-dark:hover, .btn-outline-secondary:hover { color: #111111 !important; background-color: var(--lux-silver) !important; }
+.btn-primary { color: #ffffff !important; }
+
+/* Sidebar + navbar: brand ink black, always-legible light text */
+.main-header.navbar, .main-sidebar, .sidebar-dark-primary, aside.main-sidebar {
+  background-color: var(--lux-ink) !important;
+  border-right: 1px solid var(--lux-border-soft);
+}
+.main-sidebar .nav-link, .main-sidebar .nav-link p, .main-sidebar .nav-link i,
+.main-sidebar .nav-header, .main-sidebar .brand-text, .main-sidebar .user-panel * {
+  color: var(--lux-text) !important;
+}
+.main-sidebar .nav-header { color: var(--lux-text-dim) !important; font-weight: 700; }
+.main-sidebar .nav-sidebar > .nav-item > .nav-link.active,
+.main-sidebar .nav-sidebar > .nav-item > .nav-link.active * {
+  background-color: var(--lux-silver) !important;
+  color: #111111 !important;
+}
+.main-sidebar .nav-link:hover, .main-sidebar .nav-link:hover * { color: #ffffff !important; }
+.main-sidebar .nav-treeview { border-left: 1px solid var(--lux-border-soft); margin-left: 18px; }
+.brand-link { border-bottom: 1px solid var(--lux-border-soft) !important; }
+.brand-text { font-family: 'Georgia', serif; letter-spacing: .06em; }
+
+/* Buttons / accents use the storefront silver instead of jazzmin's default orange */
+.btn-warning, .badge-warning {
+  background-color: var(--lux-silver) !important;
+  border-color: var(--lux-silver) !important;
+  color: #111111 !important;
+}
+a { color: #cfd3d6; }
+a:hover { color: var(--lux-silver); }
+
+/* Cards, tabs, breadcrumb row — a shade lighter than the page background so
+   they visibly separate as distinct panels, with a real border, not just a
+   color shift. */
+.card, .card-body, .card-header, .card-footer, .tab-content, .modal-content, .content-header {
+  background-color: var(--lux-surface) !important;
+  color: var(--lux-text) !important;
+  border: 1px solid var(--lux-border) !important;
+}
+.card { border-radius: 4px; }
+.card-primary.card-outline { border-top-color: var(--lux-silver) !important; }
+.nav-tabs { border-bottom: 1px solid var(--lux-border) !important; background: transparent !important; }
+.nav-tabs .nav-link { color: var(--lux-text-dim) !important; border: 1px solid transparent !important; }
+.nav-tabs .nav-link.active {
+  color: var(--lux-silver) !important;
+  background-color: var(--lux-surface) !important;
+  border-color: var(--lux-border) var(--lux-border) var(--lux-surface) !important;
+}
+h1, h2, h3, h4, h5, label, .breadcrumb-item, .breadcrumb-item a { color: var(--lux-text) !important; }
+.breadcrumb { background: transparent !important; }
+small, .text-muted, .help, p.help { color: var(--lux-text-dim) !important; }
+
+/* Every form control: visible border + a surface that's a clear step above
+   the card behind it, so the field boundary is obvious at a glance. */
+input[type="text"],
+input[type="number"],
+input[type="email"],
+input[type="password"],
+input[type="date"],
+input[type="datetime-local"],
+input[type="url"],
+input[type="tel"],
+input[type="search"],
+.form-control,
+select,
+textarea,
+.select2-container--default .select2-selection--single,
+.select2-container--default .select2-selection--multiple,
+.select2-container--admin-autocomplete .select2-selection {
+  background-color: var(--lux-surface-2) !important;
+  border: 1px solid var(--lux-border) !important;
+  border-radius: 3px !important;
+  color: var(--lux-text) !important;
+}
+input::placeholder, textarea::placeholder { color: var(--lux-text-dim) !important; opacity: 1; }
+input:focus,
+select:focus,
+textarea:focus,
+.form-control:focus,
+.select2-container--default.select2-container--focus .select2-selection,
+.select2-container--default .select2-selection--single:focus {
+  border-color: var(--lux-silver) !important;
+  box-shadow: 0 0 0 .15rem rgba(154, 160, 168, .25) !important;
+  outline: none !important;
+}
+.select2-selection__rendered { line-height: 2.15 !important; color: var(--lux-text) !important; }
+.select2-selection--single { height: calc(2.25rem + 2px) !important; }
+.select2-dropdown { background-color: var(--lux-surface-2) !important; border: 1px solid var(--lux-border) !important; }
+.select2-results__option { background-color: var(--lux-surface-2) !important; color: var(--lux-text) !important; }
+.select2-results__option--highlighted { background-color: var(--lux-silver) !important; color: #111111 !important; }
+input[type="checkbox"], input[type="radio"] { border: 1px solid var(--lux-border); accent-color: var(--lux-silver); }
+
+/* Related-object widget icons (pencil/+/x/eye next to FK selects) need to
+   stay visible against the dark surface. */
+.related-widget-wrapper-link { filter: brightness(1.3); }
+
+/* Fieldsets: a visible divider between each labeled section of a form */
+fieldset.module, .form-row { border-bottom: 1px solid var(--lux-border-soft); }
+
+/* Inline formset tables (Cuotas, Abonos, Reseñas…) */
+table.inline-related, table.inline-related tbody, table.inline-related tr {
+  background-color: var(--lux-surface) !important;
+}
+table.inline-related th, table.inline-related td {
+  border: 1px solid var(--lux-border-soft) !important;
+  color: var(--lux-text) !important;
+}
+table.inline-related input, table.inline-related select, table.inline-related textarea {
+  background-color: var(--lux-surface-2) !important;
+  border: 1px solid var(--lux-border) !important;
+  color: var(--lux-text) !important;
+}
+
+/* Change-list result table: header row one shade lighter, borders between
+   every row/column so data is easy to scan. */
+table.table { border: 1px solid var(--lux-border) !important; }
+table.table thead th {
+  background-color: var(--lux-surface-2) !important;
+  color: var(--lux-text) !important;
+  border-bottom: 2px solid var(--lux-border) !important;
+  border-right: 1px solid var(--lux-border-soft) !important;
+}
+table.table td, table.table th {
+  background-color: var(--lux-surface) !important;
+  color: var(--lux-text) !important;
+  border-top: 1px solid var(--lux-border-soft) !important;
+  border-right: 1px solid var(--lux-border-soft) !important;
+}
+table.table tbody tr:hover td { background-color: var(--lux-surface-2) !important; }
+#changelist, #changelist-form, .results { background-color: transparent !important; }
+.paginator { color: var(--lux-text) !important; }
+
+/* Status badges used across purchases/sales/receivables admin list views —
+   unchanged: pastel chip backgrounds with dark text read fine on dark too. */
+.lux-badge { display: inline-block; padding: 3px 10px; border-radius: 2px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.lux-badge--ok { background: #d7f0dd; color: #14532d; }
+.lux-badge--warn { background: #fbe9cd; color: #7a4c05; }
+.lux-badge--danger { background: #f8d2d3; color: #7a1d21; }
+.lux-badge--muted { background: #d8d8da; color: #333; }

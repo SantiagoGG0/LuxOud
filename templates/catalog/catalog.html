@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% load static catalog_extras %}
+{% block title %}Catálogo completo — Lux Oud{% endblock %}
+{% block meta_description %}Explora el catálogo completo de Lux Oud: fragancias árabes y de diseñador 100% originales, filtra por marca, género, tamaño y concentración.{% endblock %}
+{% block og_title %}Catálogo completo — Lux Oud{% endblock %}
+{% block og_description %}Explora el catálogo completo de Lux Oud: fragancias árabes y de diseñador 100% originales.{% endblock %}
+
+{% block content %}
+<div class="lo-catalog-page">
+  <div class="lo-wrap">
+    <div class="lo-catalog-head">
+      <div>
+        <h1>Catálogo completo</h1>
+        <span class="lo-catalog-head__count">
+          {% if products|length == 1 %}1 FRAGANCIA ENCONTRADA{% else %}{{ products|length }} FRAGANCIAS ENCONTRADAS{% endif %}
+        </span>
+      </div>
+      <div class="lo-sort">
+        <label for="sort-select">ORDENAR POR</label>
+        <form method="get" data-catalog-filters id="sort-form">
+          {% for b in selected_brands %}<input type="hidden" name="brand" value="{{ b }}">{% endfor %}
+          {% for g in selected_genders %}<input type="hidden" name="gender" value="{{ g }}">{% endfor %}
+          {% for s in selected_sizes %}<input type="hidden" name="size" value="{{ s }}">{% endfor %}
+          {% for c in selected_concentrations %}<input type="hidden" name="concentration" value="{{ c }}">{% endfor %}
+          {% if max_price != default_max_price %}<input type="hidden" name="max_price" value="{{ max_price }}">{% endif %}
+          {% if in_stock_only %}<input type="hidden" name="in_stock" value="1">{% endif %}
+          <select id="sort-select" name="sort">
+            <option value="relevance" {% if sort == "relevance" %}selected{% endif %}>Relevancia</option>
+            <option value="price-asc" {% if sort == "price-asc" %}selected{% endif %}>Precio: menor a mayor</option>
+            <option value="price-desc" {% if sort == "price-desc" %}selected{% endif %}>Precio: mayor a menor</option>
+            <option value="newest" {% if sort == "newest" %}selected{% endif %}>Novedades</option>
+            <option value="duration" {% if sort == "duration" %}selected{% endif %}>Mayor proyección</option>
+          </select>
+        </form>
+      </div>
+    </div>
+
+    <div class="lo-catalog-body">
+      <button type="button" class="lo-filters-toggle" data-filters-toggle aria-expanded="false">
+        <span>FILTROS{% if active_filter_count %} ({{ active_filter_count }}){% endif %}</span>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      </button>
+      <aside class="lo-filters" data-filters-panel>
+        <form method="get" data-catalog-filters id="filters-form">
+          <input type="hidden" name="sort" value="{{ sort }}">
+
+          <div class="lo-filters__group">
+            <div class="lo-filters__title">MARCA</div>
+            {% for f in brand_filters %}
+              <label class="lo-filter-item{% if f.checked %} is-checked{% endif %}">
+                <input type="checkbox" name="brand" value="{{ f.value }}" {% if f.checked %}checked{% endif %} style="position:absolute;opacity:0;width:0;height:0">
+                <span class="lo-filter-item__box">{% if f.checked %}✓{% endif %}</span>
+                <span class="lo-filter-item__label">{{ f.label }}</span>
+                <span class="lo-filter-item__count">{{ f.count }}</span>
+              </label>
+            {% endfor %}
+          </div>
+
+          <div class="lo-filters__group">
+            <div class="lo-filters__title">GÉNERO</div>
+            {% for f in gender_filters %}
+              <label class="lo-filter-item{% if f.checked %} is-checked{% endif %}">
+                <input type="checkbox" name="gender" value="{{ f.value }}" {% if f.checked %}checked{% endif %} style="position:absolute;opacity:0;width:0;height:0">
+                <span class="lo-filter-item__box">{% if f.checked %}✓{% endif %}</span>
+                <span class="lo-filter-item__label">{{ f.label }}</span>
+                <span class="lo-filter-item__count">{{ f.count }}</span>
+              </label>
+            {% endfor %}
+          </div>
+
+          <div class="lo-filters__group">
+            <div class="lo-filters__title">TAMAÑO</div>
+            {% for f in size_filters %}
+              <label class="lo-filter-item{% if f.checked %} is-checked{% endif %}">
+                <input type="checkbox" name="size" value="{{ f.value }}" {% if f.checked %}checked{% endif %} style="position:absolute;opacity:0;width:0;height:0">
+                <span class="lo-filter-item__box">{% if f.checked %}✓{% endif %}</span>
+                <span class="lo-filter-item__label">{{ f.label }}</span>
+                <span class="lo-filter-item__count">{{ f.count }}</span>
+              </label>
+            {% endfor %}
+          </div>
+
+          <div class="lo-filters__group">
+            <div class="lo-filters__title">CONCENTRACIÓN</div>
+            {% for f in concentration_filters %}
+              <label class="lo-filter-item{% if f.checked %} is-checked{% endif %}">
+                <input type="checkbox" name="concentration" value="{{ f.value }}" {% if f.checked %}checked{% endif %} style="position:absolute;opacity:0;width:0;height:0">
+                <span class="lo-filter-item__box">{% if f.checked %}✓{% endif %}</span>
+                <span class="lo-filter-item__label">{{ f.label }}</span>
+                <span class="lo-filter-item__count">{{ f.count }}</span>
+              </label>
+            {% endfor %}
+          </div>
+
+          <div class="lo-price-range">
+            <div class="lo-price-range__row">
+              <span>PRECIO MÁXIMO</span>
+              <span data-price-label>{{ max_price|cop }}</span>
+            </div>
+            <input type="range" name="max_price" min="90000" max="450000" step="5000" value="{{ max_price }}">
+          </div>
+
+          <label class="lo-avail-toggle">
+            <span>Solo disponibles</span>
+            <input type="checkbox" name="in_stock" value="1" {% if in_stock_only %}checked{% endif %} style="position:absolute;opacity:0;width:0;height:0">
+            <span class="lo-switch{% if in_stock_only %} is-on{% endif %}"><span class="lo-switch__dot"></span></span>
+          </label>
+
+          {% if active_filter_count %}
+            <a href="{% url 'catalog:catalog' %}" class="lo-clear-filters">Limpiar filtros</a>
+          {% endif %}
+        </form>
+      </aside>
+
+      <div class="lo-catalog-results">
+        {% if products %}
+          <div class="lo-grid lo-grid--catalog">
+            {% for product in products %}
+              {% include "includes/product_card.html" with product=product %}
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="lo-no-results">
+            <div>Sin resultados</div>
+            <a href="{% url 'catalog:catalog' %}" class="lo-clear-filters">Limpiar filtros</a>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

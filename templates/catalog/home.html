@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% load static catalog_extras %}
+{% block title %}Lux Oud — Perfumería original en Medellín{% endblock %}
+
+{% block content %}
+
+<section class="lo-hero">
+  <div class="lo-hero__bg" data-hero-bg>
+    <canvas class="lo-hero__canvas" data-hero-canvas></canvas>
+    <video class="lo-hero__video" data-hero-video autoplay loop muted playsinline preload="auto" poster="{% if site_settings.hero_background_image %}{{ site_settings.hero_background_image.url }}{% endif %}">
+      {% if site_settings.hero_video %}<source src="{{ site_settings.hero_video.url }}" type="video/mp4">{% endif %}
+    </video>
+    <div class="lo-hero__scrim-1"></div>
+    <div class="lo-hero__scrim-2"></div>
+    <div class="lo-hero__grain"></div>
+  </div>
+
+  <div class="lo-hero__content" data-hero-content>
+    <div class="lo-hero__kicker"><span></span><span>MEDELLÍN, COLOMBIA</span></div>
+    <h1>
+      <span>Perfumería original,</span>
+      <span>en su máxima <em>expresión</em></span>
+    </h1>
+    <div class="lo-hero__row">
+      <p class="lo-hero__desc">Fragancias árabes y de diseñador seleccionadas una por una. Cada botella se verifica antes de salir de nuestro atelier en Medellín.</p>
+      <div class="lo-hero__ctas">
+        <a href="{% url 'catalog:catalog' %}" class="btn-ghost-light" style="background:#F7F6F3;color:#0B0A09;border-color:#F7F6F3">Explorar catálogo <span>→</span></a>
+        <a href="#familias" class="btn-ghost-light">Familias olfativas</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="lo-hero__strip">
+    <div class="lo-hero__strip-inner">
+      <div class="lo-hero__stats">
+        <span>{{ total_products }} FRAGANCIAS</span>
+        <span>{{ families|length }} FAMILIAS OLFATIVAS</span>
+        <span>{{ brands|length }} CASAS DE PERFUME</span>
+        <span>100% ORIGINAL</span>
+      </div>
+      <div class="lo-hero__cue"><span>DESLIZA</span><span></span></div>
+    </div>
+  </div>
+</section>
+
+<section id="familias" class="lo-families section-pad" data-fam-root data-initial-family="{{ selected_family_key }}">
+  {{ families_json|json_script:"families-data" }}
+  <div class="lo-families__glow"></div>
+  <div class="lo-families__wm" data-fam-watermark></div>
+
+  <div class="lo-wrap" style="position:relative">
+    <div class="lo-section-head" data-reveal>
+      <div>
+        <div class="eyebrow"><span class="eyebrow__rule"></span><span class="eyebrow__text">EXPLORA POR FAMILIA OLFATIVA</span></div>
+        <h2>Un perfume para<br>cada momento</h2>
+      </div>
+      <p>Toda fragancia pertenece a una familia. Elige la tuya y el catálogo se filtra solo — así se compra perfume de verdad.</p>
+    </div>
+
+    <div class="lo-families__body">
+      <div class="lo-families__list" data-reveal>
+        {% for card in families %}
+          <div class="lo-family-row{% if card.is_selected %} is-active{% endif %}" data-family-pick data-key="{{ card.family.icon_key }}">
+            <span class="lo-family-row__label">
+              <span class="lo-family-row__bar" style="width:{% if card.is_selected %}52px{% else %}0px{% endif %}"></span>
+              <span class="lo-family-row__name">{{ card.family.name }}</span>
+            </span>
+            <span class="lo-family-row__count">{{ card.count }} FRAG.</span>
+          </div>
+        {% endfor %}
+      </div>
+
+      <div class="lo-families__detail" data-reveal>
+        <div class="lo-families__photo placeholder-tile" data-fam-photo>
+          <span>foto ambientada — familia <span data-fam-watermark></span><br>1200×900</span>
+          <span class="lo-families__photo-bar" data-fam-photo-bar></span>
+        </div>
+        <div class="lo-families__info">
+          <div class="lo-families__title-row">
+            <span class="lo-families__dot"></span>
+            <h3 data-fam-name></h3>
+            <span class="lo-families__intensity-label">INTENSIDAD</span>
+            <span class="lo-families__dots" data-fam-dots><span></span><span></span><span></span><span></span><span></span></span>
+          </div>
+          <p class="lo-families__desc" data-fam-desc></p>
+          <div class="lo-families__notes-label">NOTAS CARACTERÍSTICAS</div>
+          <div class="lo-chip-row" data-fam-notes></div>
+          <div class="lo-families__foot">
+            <div class="lo-families__moods" data-fam-moods></div>
+            <a href="{% url 'catalog:catalog' %}" class="lo-families__go" data-fam-go><span data-fam-count-link></span> <span>→</span></a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="seleccion" class="lo-selection section-pad">
+  <div class="lo-wrap">
+    <div class="lo-section-head" data-reveal style="align-items:flex-end">
+      <div>
+        <div class="eyebrow"><span class="eyebrow__rule"></span><span class="eyebrow__text">SELECCIÓN LUX OUD</span></div>
+        <h2>El catálogo, con todos los datos</h2>
+      </div>
+      <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap">
+        <div class="lo-tabs">
+          <button type="button" data-tab="best">Más vendidos</button>
+          <button type="button" data-tab="new">Novedades</button>
+          <button type="button" data-tab="all">Todo</button>
+        </div>
+        <a href="{% url 'catalog:catalog' %}" class="lo-selection__link">Ver catálogo completo</a>
+      </div>
+    </div>
+
+    <div class="lo-grid">
+      {% for product in all_selection %}
+        {% include "includes/product_card.html" with product=product tab_item=True %}
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section id="casas" class="lo-houses">
+  <div class="lo-houses__head">
+    <div class="eyebrow"><span class="eyebrow__rule"></span><span class="eyebrow__text">CASAS DE PERFUME</span></div>
+  </div>
+  <div class="lo-houses__track">
+    {% for group in "12" %}
+      <div class="lo-houses__group">
+        {% for brand in brands %}
+          <div class="lo-house">
+            <span class="lo-house__logo">
+              {% if brand.banner_image %}<img src="{{ brand.banner_image.url }}" alt="{{ brand.name }}" style="width:100%;height:100%;object-fit:contain">{% else %}logo{% endif %}
+            </span>
+            <span class="lo-house__count">{{ brand.product_count }} FRAGANCIAS</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section-pad">
+  <div class="lo-wrap">
+    <div class="lo-intro" data-reveal>
+      <div class="eyebrow"><span class="eyebrow__rule"></span><span class="eyebrow__text">EXPLORA POR GÉNERO</span></div>
+      <h2>Encuentra tu fragancia</h2>
+    </div>
+    <div class="lo-genders">
+      {% for tile in gender_tiles %}
+        <a href="{% url 'catalog:catalog' %}?gender={{ tile.gender }}" class="lo-gender-tile placeholder-tile" data-reveal>
+          {% if tile.field == "banner_hombre" and site_settings.banner_hombre %}
+            <img src="{{ site_settings.banner_hombre.url }}" alt="{{ tile.label }}">
+          {% elif tile.field == "banner_mujer" and site_settings.banner_mujer %}
+            <img src="{{ site_settings.banner_mujer.url }}" alt="{{ tile.label }}">
+          {% elif tile.field == "banner_unisex" and site_settings.banner_unisex %}
+            <img src="{{ site_settings.banner_unisex.url }}" alt="{{ tile.label }}">
+          {% else %}
+            <span>{{ tile.placeholder }} · 900×1200</span>
+          {% endif %}
+          <span class="lo-gender-tile__scrim"></span>
+          <span class="lo-gender-tile__label">
+            <span class="lo-gender-tile__name">{{ tile.label }}</span>
+            <span class="lo-gender-tile__cta">VER COLECCIÓN ({{ tile.count }}) <span></span></span>
+          </span>
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{% if site_settings.show_trust_strip %}
+<section class="lo-trust">
+  <div class="lo-trust__grid">
+    <div class="lo-trust__item"><span></span><h3>100% original</h3><p>Cada botella se verifica antes de despachar. Sin réplicas, sin excepciones.</p></div>
+    <div class="lo-trust__item"><span></span><h3>Envío a todo el país</h3><p>Empaque discreto y asegurado. Entre 2 y 5 días hábiles.</p></div>
+    <div class="lo-trust__item"><span></span><h3>Asesoría real</h3><p>Te ayudamos a elegir por familia olfativa, clima y ocasión.</p></div>
+  </div>
+</section>
+{% endif %}
+
+<section id="contacto" class="lo-contact section-pad">
+  <div class="lo-wrap lo-contact__grid">
+    <div class="lo-intro" data-reveal>
+      <div class="eyebrow"><span class="eyebrow__rule"></span><span class="eyebrow__text">CONTACTO</span></div>
+      <h2>¿Dudas sobre tu fragancia ideal?</h2>
+      <p>Escríbenos por WhatsApp y te ayudamos a elegir según tu familia olfativa, el clima y la ocasión. Respondemos personalmente, sin bots.</p>
+      <div class="lo-contact__actions">
+        <a href="{{ site_settings.whatsapp_link }}" target="_blank" rel="noreferrer" class="btn-dark" style="background:var(--ink)">Escribir por WhatsApp <span>→</span></a>
+        <span class="lo-contact__handle">@{{ site_settings.instagram_handle }}</span>
+      </div>
+    </div>
+    <div class="lo-contact__photo placeholder-tile" data-reveal>
+      {% if site_settings.contact_atmosphere_image %}
+        <img src="{{ site_settings.contact_atmosphere_image.url }}" alt="Atelier Medellín">
+      {% else %}
+        <span>foto ambientada — atelier Medellín · 1600×1200</span>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+{% endblock %}

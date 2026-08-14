@@ -1,0 +1,46 @@
+{% load catalog_extras %}
+{% comment %}
+Expects: category, size (px, default 56), tone (stroke color, default #9AA0A8)
+{% endcomment %}
+<div class="note-icon" style="width:{{ size|default:56 }}px;height:{{ size|default:56 }}px;background:#fafafa">
+  <svg width="{{ size|default:56|mul:0.44 }}" height="{{ size|default:56|mul:0.44 }}" viewBox="0 0 24 24" fill="none" stroke="{{ tone|default:'#9AA0A8' }}" stroke-width="1.3"
+       {% if category == "citrus" %}stroke-linecap="round"{% elif category == "spice" or category == "amber" %}stroke-linejoin="round"{% elif category == "woody" %}stroke-linejoin="round" stroke-linecap="round"{% elif category == "musk" %}stroke-linecap="round"{% endif %}>
+    {% if category == "citrus" %}
+      <circle cx="12" cy="12" r="5.5"></circle>
+      <line x1="12" y1="1.5" x2="12" y2="4.5"></line>
+      <line x1="12" y1="19.5" x2="12" y2="22.5"></line>
+      <line x1="1.5" y1="12" x2="4.5" y2="12"></line>
+      <line x1="19.5" y1="12" x2="22.5" y2="12"></line>
+      <line x1="4.4" y1="4.4" x2="6.5" y2="6.5"></line>
+      <line x1="17.5" y1="17.5" x2="19.6" y2="19.6"></line>
+      <line x1="4.4" y1="19.6" x2="6.5" y2="17.5"></line>
+      <line x1="17.5" y1="6.5" x2="19.6" y2="4.4"></line>
+    {% elif category == "floral" %}
+      <circle cx="12" cy="7" r="2.6"></circle>
+      <circle cx="17" cy="12" r="2.6"></circle>
+      <circle cx="12" cy="17" r="2.6"></circle>
+      <circle cx="7" cy="12" r="2.6"></circle>
+      <circle cx="12" cy="12" r="2" fill="{{ tone|default:'#9AA0A8' }}" stroke="none"></circle>
+    {% elif category == "spice" %}
+      <path d="M12 2 L15 12 L12 22 L9 12 Z"></path>
+      <path d="M2 12 L12 9 L22 12 L12 15 Z"></path>
+    {% elif category == "woody" %}
+      <path d="M12 3 L18 13 H6 Z"></path>
+      <path d="M12 9 L17 18 H7 Z"></path>
+      <line x1="12" y1="18" x2="12" y2="21.5"></line>
+    {% elif category == "amber" %}
+      <path d="M12 2 L20.5 7 V17 L12 22 L3.5 17 V7 Z"></path>
+    {% elif category == "musk" %}
+      <path d="M2 9 Q7 4 12 9 T22 9"></path>
+      <path d="M2 14 Q7 9 12 14 T22 14"></path>
+      <path d="M2 19 Q7 14 12 19 T22 19"></path>
+    {% elif category == "sweet" %}
+      <path d="M12 3 C7 3 4 7 4 12 C4 17 7.5 21 12 21 C16.5 21 20 17 20 12 C20 7 17 3 12 3 Z"></path>
+      <path d="M12 3 C10 7 10 17 12 21"></path>
+    {% else %}
+      <circle cx="12" cy="12" r="3"></circle>
+      <circle cx="12" cy="12" r="7"></circle>
+      <circle cx="12" cy="12" r="10.5" opacity="0.5"></circle>
+    {% endif %}
+  </svg>
+</div>
