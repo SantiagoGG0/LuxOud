@@ -1,5 +1,7 @@
 from django import forms
 from django.contrib import admin
+from django.http import JsonResponse
+from django.urls import path
 from django.utils.html import format_html
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -106,6 +108,56 @@ class ProductAdmin(ThousandsFormattedAdminMixin, SimpleHistoryAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related("size_prices")
+
+    def get_search_results(self, request, queryset, search_term):
+        queryset, use_distinct = super().get_search_results(request, queryset, search_term)
+        # Filtro opcional: Compras/Ventas/Traslados mandan `warehouse_id` en
+        # el autocomplete de Fragancia (ver static/js/admin-smart-forms.js)
+        # para no ofrecer perfumes sin existencias en la bodega elegida.
+        # Nadie más manda ese parámetro, así que este filtro no afecta
+        # ningún otro uso del autocomplete de Producto.
+        warehouse_id = request.GET.get("warehouse_id")
+        if warehouse_id and warehouse_id.isdigit():
+            queryset = queryset.filter(warehouse_stocks__warehouse_id=warehouse_id, warehouse_stocks__quantity__gt=0)
+            use_distinct = True
+        return queryset, use_distinct
+
+    def get_urls(self):
+        urls = [
+            path("product-info/", self.admin_site.admin_view(self.product_info_view), name="catalog_product_info"),
+        ]
+        return urls + super().get_urls()
+
+    def product_info_view(self, request):
+        """Tamaños definidos para un producto (con sus precios de compra/
+        venta ya cargados en Fragancias → Tamaños y precios) y, si se manda
+        `warehouse_id`, cuánto hay disponible de cada tamaño en esa bodega.
+        Alimenta el autorrelleno de Compras/Ventas/Traslados — una sola
+        fuente para no repetir esta consulta en tres endpoints distintos."""
+        product_id = request.GET.get("product_id")
+        warehouse_id = request.GET.get("warehouse_id")
+        if not product_id or not product_id.isdigit():
+            return JsonResponse({"sizes": []})
+
+        size_prices = ProductSize.objects.filter(product_id=product_id).order_by("size")
+        stock_by_size = {}
+        if warehouse_id and warehouse_id.isdigit():
+            from warehouses.models import Stock
+
+            stock_by_size = dict(
+                Stock.objects.filter(product_id=product_id, warehouse_id=warehouse_id).values_list("size", "quantity")
+            )
+
+        sizes = [
+            {
+                "size": sp.size,
+                "purchase_price": sp.purchase_price,
+                "sale_price": sp.sale_price,
+                **({"available": stock_by_size.get(sp.size, 0)} if warehouse_id and warehouse_id.isdigit() else {}),
+            }
+            for sp in size_prices
+        ]
+        return JsonResponse({"sizes": sizes})
 
     @admin.display(description="disponibilidad")
     def stock_tone_display(self, obj):

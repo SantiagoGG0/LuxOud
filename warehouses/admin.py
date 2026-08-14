@@ -114,6 +114,9 @@ class TransferAdmin(ExcelExportAdminMixin, SimpleHistoryAdmin):
         ("Detalle", {"fields": ("transfer_date", "notes")}),
     )
 
+    class Media:
+        js = ("js/admin-smart-forms.js",)
+
     @admin.display(description="artículos")
     def item_count(self, obj):
         return obj.items.count()

@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
@@ -54,6 +55,14 @@ class Purchase(models.Model):
     @property
     def total_cost(self):
         return self.quantity * self.unit_cost
+
+    def clean(self):
+        super().clean()
+        if self.product_id and self.size:
+            previous = Purchase.objects.filter(pk=self.pk).first() if self.pk else None
+            same_cell = previous is not None and previous.product_id == self.product_id and previous.size == self.size
+            if not same_cell and self.size not in self.product.available_sizes:
+                raise ValidationError({"size": "Este tamaño no está definido para esta fragancia. Defínelo primero en Fragancias → Tamaños y precios."})
 
     def save(self, *args, **kwargs):
         previous = Purchase.objects.filter(pk=self.pk).first() if self.pk else None

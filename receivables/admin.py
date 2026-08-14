@@ -64,6 +64,19 @@ class InstallmentInline(ThousandsFormattedAdminMixin, admin.TabularInline):
     extra = 0
     fields = ("number", "due_date", "amount", "is_paid", "paid_date", "notes")
 
+    def get_formset(self, request, obj=None, **kwargs):
+        formset = super().get_formset(request, obj, **kwargs)
+        # Igual que PaymentInline: sugiere el número de cuota siguiente y el
+        # saldo todavía sin repartir entre cuotas para la próxima que se
+        # agregue — el usuario puede aceptarlo o escribir otro monto/número.
+        if obj is not None:
+            existing = list(obj.installments.all())
+            remaining = obj.amount - sum(i.amount for i in existing)
+            if remaining > 0:
+                formset.form.base_fields["amount"].initial = remaining
+            formset.form.base_fields["number"].initial = len(existing) + 1
+        return formset
+
 
 @admin.register(CollectionAccount)
 class CollectionAccountAdmin(ThousandsFormattedAdminMixin, SimpleHistoryAdmin):

@@ -79,6 +79,8 @@ class Sale(models.Model):
         if self.product_id and self.warehouse_id and self.size:
             previous = self._previous_state()
             same_cell = previous is not None and (previous.warehouse_id, previous.product_id, previous.size) == (self.warehouse_id, self.product_id, self.size)
+            if not same_cell and self.size not in self.product.available_sizes:
+                raise ValidationError({"size": "Este tamaño no está definido para esta fragancia. Defínelo primero en Fragancias → Tamaños y precios."})
             already_deducted = previous.quantity if same_cell else 0
             current_qty = Stock.objects.filter(
                 warehouse_id=self.warehouse_id, product_id=self.product_id, size=self.size,

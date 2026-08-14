@@ -38,6 +38,9 @@ class SaleAdmin(ThousandsFormattedAdminMixin, ExcelExportAdminMixin, SimpleHisto
         ("Notas", {"fields": ("notes",)}),
     )
 
+    class Media:
+        js = ("js/admin-smart-forms.js",)
+
     @admin.display(description="precio unitario")
     def unit_price_display(self, obj):
         return f"${obj.unit_price:,.0f}".replace(",", ".")

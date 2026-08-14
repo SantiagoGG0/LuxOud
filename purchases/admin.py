@@ -34,6 +34,9 @@ class PurchaseAdmin(ThousandsFormattedAdminMixin, ExcelExportAdminMixin, SimpleH
         ("Detalle", {"fields": ("purchase_date", "notes")}),
     )
 
+    class Media:
+        js = ("js/admin-smart-forms.js",)
+
     excel_title = "Compras"
     excel_columns = [
         ExcelColumn("date", "Fecha", lambda p: p.purchase_date, number_format="dd/mm/yyyy"),

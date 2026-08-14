@@ -22,7 +22,7 @@ class Warehouse(models.Model):
         ordering = ["-is_main", "name"]
 
     def __str__(self):
-        return self.name
+        return self.name if self.is_active else f"{self.name} (inactiva)"
 
 
 class Stock(models.Model):
