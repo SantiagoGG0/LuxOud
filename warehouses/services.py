@@ -13,6 +13,20 @@ def adjust_stock(warehouse_id, product_id, size, delta):
     resync_product_stock(product_id)
 
 
+def available_for_transfer(origin_warehouse_id, product_id, size, already_deducted=0):
+    """Cuánto de (producto, tamaño) puede salir de `origin_warehouse_id`:
+    el stock actual más lo que ya se le había descontado a la fila que se
+    está editando (para no penalizarla dos veces). Usado tanto por
+    `TransferItem.clean()` (una fila) como por el `clean()` del formset de
+    `TransferItemInline` (varias filas del mismo traslado a la vez)."""
+    from .models import Stock
+
+    current_qty = Stock.objects.filter(
+        warehouse_id=origin_warehouse_id, product_id=product_id, size=size,
+    ).values_list("quantity", flat=True).first() or 0
+    return current_qty + already_deducted
+
+
 def resync_product_stock(product_id):
     """Recalcula `Product.stock` como la suma de todas sus celdas `Stock`
     (todas las bodegas y tamaños). Es la fuente de verdad para el stock

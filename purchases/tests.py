@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from catalog.models import Brand, Product
+from catalog.models import Brand, Product, ProductSize
 from warehouses.models import Stock, Warehouse
 from .models import Purchase, Supplier
 
@@ -10,7 +10,8 @@ from .models import Purchase, Supplier
 class PurchaseStockTests(TestCase):
     def setUp(self):
         self.brand = Brand.objects.create(name="Dior")
-        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino", sizes={"100": 300000})
+        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino")
+        ProductSize.objects.create(product=self.product, size=100, sale_price=300000)
         self.warehouse = Warehouse.objects.create(name="Bodega A")
         self.supplier = Supplier.objects.create(name="Proveedor X")
 

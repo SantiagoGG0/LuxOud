@@ -5,7 +5,7 @@ from django.dispatch import receiver
 from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
-from .services import adjust_stock, resync_product_stock
+from .services import adjust_stock, available_for_transfer, resync_product_stock
 
 
 class Warehouse(models.Model):
@@ -118,10 +118,9 @@ class TransferItem(models.Model):
             previous = self._previous_state()
             same_cell = previous is not None and previous.product_id == self.product_id and previous.size == self.size
             already_deducted = previous.quantity if same_cell else 0
-            origin_qty = Stock.objects.filter(
-                warehouse_id=self.transfer.origin_warehouse_id, product_id=self.product_id, size=self.size,
-            ).values_list("quantity", flat=True).first() or 0
-            available = origin_qty + already_deducted
+            if not same_cell and self.product_id and self.size not in self.product.available_sizes:
+                raise ValidationError({"size": "Este tamaño no está definido para esta fragancia. Defínelo primero en Fragancias → Tamaños y precios."})
+            available = available_for_transfer(self.transfer.origin_warehouse_id, self.product_id, self.size, already_deducted)
             if self.quantity > available:
                 raise ValidationError({"quantity": f"Stock insuficiente en la bodega de origen. Disponible: {available} unidades."})
 

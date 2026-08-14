@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from catalog.models import Brand, Product
+from catalog.models import Brand, Product, ProductSize
 from .models import Stock, Transfer, TransferItem, Warehouse
 from .services import adjust_stock
 
@@ -11,7 +11,8 @@ from .services import adjust_stock
 class AdjustStockTests(TestCase):
     def setUp(self):
         self.brand = Brand.objects.create(name="Dior")
-        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino", sizes={"100": 300000})
+        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino")
+        ProductSize.objects.create(product=self.product, size=100, sale_price=300000)
         self.warehouse = Warehouse.objects.create(name="Bodega A")
 
     def test_adjust_stock_creates_cell_and_syncs_product(self):
@@ -43,7 +44,8 @@ class AdjustStockTests(TestCase):
 class TransferTests(TestCase):
     def setUp(self):
         self.brand = Brand.objects.create(name="Dior")
-        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino", sizes={"100": 300000})
+        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino")
+        ProductSize.objects.create(product=self.product, size=100, sale_price=300000)
         self.origin = Warehouse.objects.create(name="Bodega A")
         self.destination = Warehouse.objects.create(name="Bodega B")
         adjust_stock(self.origin.id, self.product.id, 100, 10)
@@ -90,7 +92,8 @@ class ExcelExportAdminFlowTests(TestCase):
 
     def setUp(self):
         self.brand = Brand.objects.create(name="Dior")
-        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino", sizes={"100": 300000})
+        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino")
+        ProductSize.objects.create(product=self.product, size=100, sale_price=300000)
         self.warehouse = Warehouse.objects.create(name="Bodega A")
         self.stock = Stock.objects.create(warehouse=self.warehouse, product=self.product, size=100, quantity=5)
 
@@ -124,7 +127,8 @@ class ExcelExportAdminFlowTests(TestCase):
 class TransferAdminTests(TestCase):
     def setUp(self):
         self.brand = Brand.objects.create(name="Dior")
-        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino", sizes={"100": 300000})
+        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino")
+        ProductSize.objects.create(product=self.product, size=100, sale_price=300000)
         self.origin = Warehouse.objects.create(name="Bodega A")
         self.destination = Warehouse.objects.create(name="Bodega B")
         adjust_stock(self.origin.id, self.product.id, 100, 10)
@@ -160,3 +164,31 @@ class TransferAdminTests(TestCase):
         self.assertEqual(TransferItem.objects.count(), 1)
         self.assertEqual(Stock.objects.get(warehouse=self.origin, product=self.product, size=100).quantity, 6)
         self.assertEqual(Stock.objects.get(warehouse=self.destination, product=self.product, size=100).quantity, 4)
+
+    def test_transfer_rejects_rows_that_individually_fit_but_together_overdraw(self):
+        # Origin has 10 units; two rows of 6 each individually look valid
+        # against the not-yet-saved stock, but together they ask for 12.
+        url = reverse("admin:warehouses_transfer_add")
+        data = {
+            "origin_warehouse": self.origin.pk,
+            "destination_warehouse": self.destination.pk,
+            "transfer_date": "2026-07-27",
+            "notes": "",
+            "items-TOTAL_FORMS": "2",
+            "items-INITIAL_FORMS": "0",
+            "items-MIN_NUM_FORMS": "0",
+            "items-MAX_NUM_FORMS": "1000",
+            "items-0-product": self.product.pk,
+            "items-0-size": "100",
+            "items-0-quantity": "6",
+            "items-1-product": self.product.pk,
+            "items-1-size": "100",
+            "items-1-quantity": "6",
+            "_save": "Guardar",
+        }
+        response = self.client.post(url, data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Transfer.objects.count(), 0)
+        self.assertEqual(TransferItem.objects.count(), 0)
+        self.assertEqual(Stock.objects.get(warehouse=self.origin, product=self.product, size=100).quantity, 10)

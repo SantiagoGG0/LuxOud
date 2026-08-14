@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from catalog.models import Brand, Product
+from catalog.models import Brand, Product, ProductSize
 from warehouses.models import Stock, Warehouse
 from warehouses.services import adjust_stock
 from .models import Sale
@@ -12,7 +12,8 @@ from .models import Sale
 class SaleStockTests(TestCase):
     def setUp(self):
         self.brand = Brand.objects.create(name="Dior")
-        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino", sizes={"100": 300000})
+        self.product = Product.objects.create(brand=self.brand, name="Sauvage", gender="masculino")
+        ProductSize.objects.create(product=self.product, size=100, sale_price=300000)
         self.warehouse_a = Warehouse.objects.create(name="Bodega A")
         self.warehouse_b = Warehouse.objects.create(name="Bodega B")
         adjust_stock(self.warehouse_a.id, self.product.id, 100, 5)

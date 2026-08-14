@@ -1,10 +1,15 @@
+from collections import defaultdict
+
 from django.contrib import admin
+from django.core.exceptions import ValidationError
+from django.forms import BaseInlineFormSet
 from simple_history.admin import SimpleHistoryAdmin
 
 from luxoud.admin_utils import ThousandsFormattedAdminMixin
 from luxoud.excel_export import ExcelColumn, ExcelExportAdminMixin
 
 from .models import Stock, Transfer, TransferItem, Warehouse
+from .services import available_for_transfer
 
 
 @admin.register(Warehouse)
@@ -38,8 +43,59 @@ class StockAdmin(ThousandsFormattedAdminMixin, ExcelExportAdminMixin, admin.Mode
     ]
 
 
+class TransferItemFormSet(BaseInlineFormSet):
+    """Valida el traslado completo, no solo fila por fila: si dos o más
+    filas sacan del mismo (producto, tamaño) de la bodega de origen, cada
+    una puede parecer válida por separado (todas se comparan contra el
+    mismo stock aún no descontado) aunque su suma exceda lo disponible.
+    Sin esto, el exceso solo se detecta al guardar, cuando `adjust_stock`
+    deja el stock en negativo y salta el CHECK constraint de la base de
+    datos en vez de un error de formulario."""
+
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        origin_warehouse_id = self.instance.origin_warehouse_id
+        if not origin_warehouse_id:
+            return
+
+        requested = defaultdict(int)
+        contributors = defaultdict(int)
+        for form in self.forms:
+            if not form.cleaned_data or form.cleaned_data.get("DELETE"):
+                continue
+            product = form.cleaned_data.get("product")
+            size = form.cleaned_data.get("size")
+            quantity = form.cleaned_data.get("quantity")
+            if not product or not size or not quantity:
+                continue
+            key = (product.pk, size)
+            requested[key] += quantity
+            contributors[key] += 1
+
+        for (product_id, size), total in requested.items():
+            if contributors[(product_id, size)] < 2:
+                continue
+            already_deducted = sum(
+                form.instance.quantity
+                for form in self.forms
+                if form.instance.pk and form.instance.product_id == product_id and form.instance.size == size
+            )
+            available = available_for_transfer(origin_warehouse_id, product_id, size, already_deducted)
+            if total > available:
+                from catalog.models import Product
+
+                product_name = Product.objects.filter(pk=product_id).first() or product_id
+                raise ValidationError(
+                    f"Las filas de {product_name} ({size}ml) suman {total} unidades, "
+                    f"pero solo hay {available} disponibles en la bodega de origen."
+                )
+
+
 class TransferItemInline(ThousandsFormattedAdminMixin, admin.TabularInline):
     model = TransferItem
+    formset = TransferItemFormSet
     extra = 1
     fields = ("product", "size", "quantity")
     autocomplete_fields = ("product",)
