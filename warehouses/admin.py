@@ -13,7 +13,11 @@ from .services import available_for_transfer
 
 
 @admin.register(Warehouse)
-class WarehouseAdmin(admin.ModelAdmin):
+class WarehouseAdmin(ExcelExportAdminMixin, admin.ModelAdmin):
+    # Las existencias ya no son una sección aparte del admin — se cargan
+    # directamente en Fragancias (catalog.ProductAdmin → StockInline). Este
+    # export de "Inventario por bodega" se queda aquí (antes vivía en un
+    # StockAdmin propio) porque sigue siendo un reporte útil por bodega.
     list_display = ("name", "address", "is_main", "is_active", "stock_cells")
     list_filter = ("is_active",)
     search_fields = ("name", "address")
@@ -22,15 +26,10 @@ class WarehouseAdmin(admin.ModelAdmin):
     def stock_cells(self, obj):
         return obj.stocks.count()
 
-
-@admin.register(Stock)
-class StockAdmin(ThousandsFormattedAdminMixin, ExcelExportAdminMixin, admin.ModelAdmin):
-    list_display = ("warehouse", "product", "size", "quantity", "updated_at")
-    list_filter = ("warehouse", "product__brand")
-    search_fields = ("product__name", "product__brand__name", "warehouse__name")
-    autocomplete_fields = ("product", "warehouse")
-
     excel_title = "Inventario por bodega"
+    excel_row_source = staticmethod(
+        lambda queryset: Stock.objects.filter(warehouse__in=queryset).select_related("warehouse", "product", "product__brand")
+    )
     excel_columns = [
         ExcelColumn("warehouse", "Bodega", lambda s: s.warehouse.name),
         ExcelColumn("brand", "Marca", lambda s: s.product.brand.name),

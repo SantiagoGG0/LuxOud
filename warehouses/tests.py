@@ -102,18 +102,18 @@ class ExcelExportAdminFlowTests(TestCase):
         self.client.force_login(self.admin_user)
 
     def test_export_action_shows_intermediate_column_picker(self):
-        url = reverse("admin:warehouses_stock_changelist")
-        response = self.client.post(url, {"action": "export_excel", "_selected_action": [self.stock.pk]})
+        url = reverse("admin:warehouses_warehouse_changelist")
+        response = self.client.post(url, {"action": "export_excel", "_selected_action": [self.warehouse.pk]})
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="columns"')
         self.assertContains(response, "Cantidad")
 
     def test_export_action_confirm_returns_xlsx(self):
-        url = reverse("admin:warehouses_stock_changelist")
+        url = reverse("admin:warehouses_warehouse_changelist")
         response = self.client.post(url, {
             "action": "export_excel",
-            "_selected_action": [self.stock.pk],
+            "_selected_action": [self.warehouse.pk],
             "apply": "1",
             "columns": ["warehouse", "product", "quantity"],
         })

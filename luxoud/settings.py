@@ -149,7 +149,7 @@ JAZZMIN_SETTINGS = {
     "site_brand": "Lux Oud",
     "welcome_sign": "Panel de administración — Lux Oud",
     "copyright": "Lux Oud",
-    "search_model": ["catalog.Product", "sales.Sale", "purchases.Purchase", "warehouses.Stock", "warehouses.Transfer"],
+    "search_model": ["catalog.Product", "sales.Sale", "purchases.Purchase", "warehouses.Transfer"],
     "show_ui_builder": False,
     "topmenu_links": [
         {"name": "Ver el sitio", "url": "/", "new_window": True},
@@ -175,7 +175,6 @@ JAZZMIN_SETTINGS = {
         "orders.Order": "fas fa-shopping-bag",
         "siteconfig.SiteSettings": "fas fa-sliders-h",
         "warehouses.Warehouse": "fas fa-warehouse",
-        "warehouses.Stock": "fas fa-boxes",
         "warehouses.Transfer": "fas fa-exchange-alt",
         "purchases.Supplier": "fas fa-truck",
         "purchases.Purchase": "fas fa-dolly",

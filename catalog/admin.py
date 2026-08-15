@@ -6,6 +6,7 @@ from django.utils.html import format_html
 from simple_history.admin import SimpleHistoryAdmin
 
 from luxoud.admin_utils import ThousandsFormattedAdminMixin
+from warehouses.models import Stock
 
 from .models import Brand, Note, Product, ProductAccord, ProductSize, Review, ScentFamily
 
@@ -25,6 +26,21 @@ class ProductSizeInline(ThousandsFormattedAdminMixin, admin.TabularInline):
     model = ProductSize
     extra = 1
     fields = ("size", "purchase_price", "sale_price")
+
+
+class StockInline(ThousandsFormattedAdminMixin, admin.TabularInline):
+    """Existencias por bodega de esta fragancia — vive aquí en vez de en una
+    sección aparte de 'Existencias': la fragancia se carga con su stock
+    directamente. `Stock.save()` sigue siendo quien resincroniza el
+    agregado `Product.stock` (warehouses/models.py), así que esto es solo
+    una reubicación de dónde se edita, no un cambio de dónde vive el dato."""
+
+    model = Stock
+    extra = 1
+    fields = ("warehouse", "size", "quantity")
+    autocomplete_fields = ("warehouse",)
+    verbose_name = "existencia"
+    verbose_name_plural = "Existencias por bodega"
 
 
 class ProductAccordInline(admin.TabularInline):
@@ -89,7 +105,7 @@ class ProductAdmin(ThousandsFormattedAdminMixin, SimpleHistoryAdmin):
     filter_horizontal = ("notes_top", "notes_heart", "notes_base")
     prepopulated_fields = {"slug": ("name",)}
     readonly_fields = ("stock",)
-    inlines = [ProductAccordInline, ProductSizeInline, ReviewInline]
+    inlines = [ProductAccordInline, ProductSizeInline, StockInline, ReviewInline]
     fieldsets = (
         ("Información general", {"fields": ("brand", "name", "slug", "gender", "description")}),
         ("Detalles del perfume", {"fields": ("country", "concentration", "volume_ml", "longevity", "release_year", "profile")}),
@@ -100,7 +116,14 @@ class ProductAdmin(ThousandsFormattedAdminMixin, SimpleHistoryAdmin):
                 "description": "La proyección (0-100) es el único número real de las gráficas del sitio — el acorde se reparte siempre en partes iguales entre las familias elegidas abajo, con el color que cada una tenga configurado.",
             },
         ),
-        ("Inventario", {"fields": ("stock",), "description": "El precio de compra y de venta de cada tamaño (ml) se administra abajo, en \"Tamaños y precios\"."}),
+        (
+            "Inventario",
+            {
+                "fields": ("stock",),
+                "description": "El precio de compra y de venta de cada tamaño (ml) se administra abajo, en \"Tamaños y precios\". "
+                "Las existencias por bodega se cargan en \"Existencias por bodega\" — este total se recalcula solo a partir de esas filas.",
+            },
+        ),
         ("Destacados", {"fields": ("is_bestseller", "is_new", "rating")}),
         ("Notas olfativas", {"fields": ("notes_top", "notes_heart", "notes_base")}),
         ("Fotos", {"fields": ("main_image", "alt_image_1", "alt_image_2")}),
