@@ -114,13 +114,21 @@ class TransferItem(models.Model):
 
     def clean(self):
         super().clean()
-        if self.transfer_id and self.product_id and self.size:
+        # No usar self.transfer_id: cuando el Traslado se crea junto con sus
+        # artículos en la misma petición del admin, el Traslado todavía no
+        # tiene pk en el momento en que se valida el formset (se guarda
+        # después), así que transfer_id vendría en None y esto se saltaría
+        # toda la validación en el caso más común — crear un traslado nuevo
+        # con sus filas de una vez. self.transfer sí está disponible: el
+        # formset ya lo asignó en memoria aunque el padre no esté guardado.
+        transfer = getattr(self, "transfer", None)
+        if transfer is not None and self.product_id and self.size:
             previous = self._previous_state()
             same_cell = previous is not None and previous.product_id == self.product_id and previous.size == self.size
             already_deducted = previous.quantity if same_cell else 0
-            if not same_cell and self.product_id and self.size not in self.product.available_sizes:
+            if not same_cell and self.size not in self.product.available_sizes:
                 raise ValidationError({"size": "Este tamaño no está definido para esta fragancia. Defínelo primero en Fragancias → Tamaños y precios."})
-            available = available_for_transfer(self.transfer.origin_warehouse_id, self.product_id, self.size, already_deducted)
+            available = available_for_transfer(transfer.origin_warehouse_id, self.product_id, self.size, already_deducted)
             if self.quantity > available:
                 raise ValidationError({"quantity": f"Stock insuficiente en la bodega de origen. Disponible: {available} unidades."})
 

@@ -165,6 +165,35 @@ class TransferAdminTests(TestCase):
         self.assertEqual(Stock.objects.get(warehouse=self.origin, product=self.product, size=100).quantity, 6)
         self.assertEqual(Stock.objects.get(warehouse=self.destination, product=self.product, size=100).quantity, 4)
 
+    def test_creating_transfer_with_single_row_over_stock_via_admin_rejects_cleanly(self):
+        # Exact real-world path from the bug report: a brand new Transfer and
+        # its single item posted together in one request. At the point the
+        # item's clean() runs, the parent Transfer is validated but not yet
+        # saved (no pk), so a naive `if self.transfer_id` guard would skip
+        # validation entirely and let adjust_stock() drive Stock negative,
+        # tripping the DB's CHECK constraint as an unhandled IntegrityError.
+        url = reverse("admin:warehouses_transfer_add")
+        data = {
+            "origin_warehouse": self.origin.pk,
+            "destination_warehouse": self.destination.pk,
+            "transfer_date": "2026-07-27",
+            "notes": "",
+            "items-TOTAL_FORMS": "1",
+            "items-INITIAL_FORMS": "0",
+            "items-MIN_NUM_FORMS": "0",
+            "items-MAX_NUM_FORMS": "1000",
+            "items-0-product": self.product.pk,
+            "items-0-size": "100",
+            "items-0-quantity": "999",
+            "_save": "Guardar",
+        }
+        response = self.client.post(url, data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Transfer.objects.count(), 0)
+        self.assertEqual(TransferItem.objects.count(), 0)
+        self.assertEqual(Stock.objects.get(warehouse=self.origin, product=self.product, size=100).quantity, 10)
+
     def test_transfer_rejects_rows_that_individually_fit_but_together_overdraw(self):
         # Origin has 10 units; two rows of 6 each individually look valid
         # against the not-yet-saved stock, but together they ask for 12.
