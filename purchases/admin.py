@@ -42,7 +42,7 @@ class SupplierAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, admin.M
         ImportColumn("notes", "Notas"),
     ]
 
-    def import_parse_row(self, request, row_number, cell_values):
+    def import_parse_row(self, request, row_number, cell_values, context):
         cell_values = list(cell_values) + [None] * (len(self.import_columns) - len(cell_values))
         name, phone, email, notes = cell_values[:4]
         name = _text(name)

@@ -10,7 +10,6 @@ from luxoud.excel_import import ExcelImportAdminMixin, ImportColumn, RowResult, 
 from warehouses.models import Stock, Warehouse
 
 from .models import (
-    AVAILABLE_SIZE_CHOICES,
     CLIMATE_CHOICES,
     CONCENTRATION_CHOICES,
     GENDER_CHOICES,
@@ -211,11 +210,22 @@ class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHi
     import_title = "Fragancias"
     import_columns = [
         ImportColumn("marca", "Marca", required=True, help_text="Si no existe, se crea sola."),
-        ImportColumn("nombre", "Nombre", required=True),
+        ImportColumn(
+            "nombre", "Nombre", required=True,
+            help_text="Si ya subiste esta misma marca+nombre en otra fila (de este archivo o ya existente), "
+            "no se duplica: esta fila se agrega como otra presentación (otro tamaño) de esa misma fragancia.",
+        ),
+        ImportColumn(
+            "tamano_ml", "Tamaño (ml)", required=True,
+            help_text="Una fila = una presentación. Para una fragancia con varios tamaños (ej. 50ml y 100ml), "
+            "repite la fila con la misma marca+nombre y cambia el tamaño y el precio en cada una.",
+        ),
+        ImportColumn("precio_venta", "Precio de venta (COP)", required=True),
+        ImportColumn("precio_compra", "Precio de compra (COP)", help_text="Vacío = 0."),
         ImportColumn("genero", "Género", required=True, help_text="Masculino, Femenino o Unisex."),
         ImportColumn("pais", "País"),
         ImportColumn("concentracion", "Concentración", help_text="Extrait de Parfum, Eau de Parfum, Eau de Toilette, Eau de Cologne o Eau Fraiche."),
-        ImportColumn("ml_referencia", "ML de referencia"),
+        ImportColumn("ml_referencia", "ML de referencia (informativo)", help_text="Dato de ficha técnica, no crea una presentación."),
         ImportColumn("duracion", "Duración aproximada", help_text="Ej: 6-8 horas"),
         ImportColumn("anio", "Año"),
         ImportColumn("perfil", "Perfil", help_text="Ej: Amaderado especiado"),
@@ -237,24 +247,16 @@ class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHi
         ImportColumn("foto_principal", "Foto principal (enlace)", help_text="Enlace directo a la imagen (http/https). Opcional."),
         ImportColumn("foto_angulo_2", "Foto — ángulo 2 (enlace)"),
         ImportColumn("foto_angulo_3", "Foto — ángulo 3 (enlace)"),
-    ] + [
-        col
-        for size in AVAILABLE_SIZE_CHOICES
-        for col in (
-            ImportColumn(f"precio_venta_{size}", f"Precio venta {size}ml (COP)", help_text="Vacío = esta fragancia no viene en este tamaño."),
-            ImportColumn(f"precio_compra_{size}", f"Precio compra {size}ml (COP)", help_text="Vacío = 0."),
-        )
     ]
 
     def import_template_extra_columns(self):
-        columns = []
-        for warehouse in Warehouse.objects.filter(is_active=True).order_by("name"):
-            for size in AVAILABLE_SIZE_CHOICES:
-                columns.append(ImportColumn(
-                    f"stock_{warehouse.pk}_{size}", f"Stock {size}ml — {warehouse.name}",
-                    help_text="Cantidad inicial en esta bodega para este tamaño. Vacío = no se toca.",
-                ))
-        return columns
+        return [
+            ImportColumn(
+                f"stock_{warehouse.pk}", f"Stock — {warehouse.name}",
+                help_text="Cantidad inicial de ESTA presentación (el tamaño de esta fila) en esta bodega. Vacío = no se toca.",
+            )
+            for warehouse in Warehouse.objects.filter(is_active=True).order_by("name")
+        ]
 
     def import_help_sheets(self):
         return {
@@ -264,7 +266,7 @@ class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHi
             "Bodegas activas": list(Warehouse.objects.filter(is_active=True).order_by("name").values_list("name", flat=True)),
         }
 
-    def import_parse_row(self, request, row_number, cell_values):
+    def import_parse_row(self, request, row_number, cell_values, context):
         columns = list(self.import_columns) + list(self.import_template_extra_columns())
         cell_values = list(cell_values) + [None] * (len(columns) - len(cell_values))
         raw = dict(zip((c.key for c in columns), cell_values))
@@ -272,11 +274,24 @@ class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHi
 
         brand_name = _text(raw["marca"])
         name = _text(raw["nombre"])
-        natural_key = f"{brand_name} — {name}" if brand_name or name else f"(fila {row_number})"
         if not brand_name:
             errors.append("La marca es obligatoria.")
         if not name:
             errors.append("El nombre es obligatorio.")
+
+        size = None
+        if raw["tamano_ml"] in (None, ""):
+            errors.append("El tamaño (ml) es obligatorio.")
+        else:
+            try:
+                size = int(raw["tamano_ml"])
+                if size <= 0:
+                    errors.append("El tamaño (ml) debe ser mayor a 0.")
+                    size = None
+            except (TypeError, ValueError):
+                errors.append("El tamaño (ml) debe ser un número entero.")
+
+        natural_key = f"{brand_name} — {name}" if not (brand_name and name) else f"{brand_name} — {name} ({raw['tamano_ml'] or '?'}ml)"
 
         gender = match_choice(raw["genero"], GENDER_CHOICES)
         if not gender:
@@ -350,34 +365,25 @@ class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHi
             else:
                 accord_family_ids.append(family.pk)
 
-        sizes = []
-        for size in AVAILABLE_SIZE_CHOICES:
-            sale_raw, purchase_raw = raw[f"precio_venta_{size}"], raw[f"precio_compra_{size}"]
-            if sale_raw in (None, ""):
-                if purchase_raw not in (None, ""):
-                    errors.append(f"Tamaño {size}ml: hay precio de compra pero no de venta.")
-                continue
+        sale_price = None
+        if raw["precio_venta"] in (None, ""):
+            errors.append("El precio de venta es obligatorio.")
+        else:
             try:
-                sale_price = int(sale_raw)
+                sale_price = int(raw["precio_venta"])
             except (TypeError, ValueError):
-                errors.append(f"Tamaño {size}ml: el precio de venta debe ser un número.")
-                continue
-            purchase_price = 0
-            if purchase_raw not in (None, ""):
-                try:
-                    purchase_price = int(purchase_raw)
-                except (TypeError, ValueError):
-                    errors.append(f"Tamaño {size}ml: el precio de compra debe ser un número.")
-            sizes.append({"size": size, "sale_price": sale_price, "purchase_price": purchase_price})
+                errors.append("El precio de venta debe ser un número.")
 
-        if not sizes and not errors:
-            errors.append("Debe tener al menos un tamaño con precio de venta.")
+        purchase_price = 0
+        if raw["precio_compra"] not in (None, ""):
+            try:
+                purchase_price = int(raw["precio_compra"])
+            except (TypeError, ValueError):
+                errors.append("El precio de compra debe ser un número.")
 
-        valid_sizes = {s["size"] for s in sizes}
         stock = []
         for column in self.import_template_extra_columns():
-            _, warehouse_id_str, size_str = column.key.split("_")
-            warehouse_id, size = int(warehouse_id_str), int(size_str)
+            warehouse_id = int(column.key.split("_", 1)[1])
             qty_raw = raw.get(column.key)
             if qty_raw in (None, ""):
                 continue
@@ -389,10 +395,7 @@ class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHi
             if qty < 0:
                 errors.append(f"{column.label}: la cantidad no puede ser negativa.")
                 continue
-            if size not in valid_sizes:
-                errors.append(f"{column.label}: no se puede cargar stock de {size}ml porque ese tamaño no tiene precio de venta en esta fila.")
-                continue
-            stock.append({"warehouse_id": warehouse_id, "size": size, "quantity": qty})
+            stock.append({"warehouse_id": warehouse_id, "quantity": qty})
 
         def _url(key, label):
             text = _text(raw[key])
@@ -407,9 +410,17 @@ class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHi
         photo_alt1 = _url("foto_angulo_2", "Foto — ángulo 2")
         photo_alt2 = _url("foto_angulo_3", "Foto — ángulo 3")
 
-        existing = None
+        # "create" solo para la primera fila que trae una fragancia nueva
+        # (ni en la base de datos ni ya vista antes en este mismo archivo);
+        # cualquier fila siguiente con la misma marca+nombre es "update" —
+        # le agrega esta presentación (tamaño) a la fragancia existente,
+        # no crea una fragancia aparte.
+        seen = context.setdefault("seen_products", set())
+        product_key = (brand_name.lower(), name.lower())
+        already_in_db = bool(brand_name and name and Product.objects.filter(brand__name__iexact=brand_name, name__iexact=name).exists())
+        action = "update" if (already_in_db or product_key in seen) else "create"
         if brand_name and name:
-            existing = Product.objects.filter(brand__name__iexact=brand_name, name__iexact=name).first()
+            seen.add(product_key)
 
         cleaned = {
             "brand_name": brand_name,
@@ -433,7 +444,9 @@ class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHi
             "notes_heart_ids": notes_heart_ids,
             "notes_base_ids": notes_base_ids,
             "accord_family_ids": accord_family_ids,
-            "sizes": sizes,
+            "size": size,
+            "sale_price": sale_price,
+            "purchase_price": purchase_price,
             "stock": stock,
             "photo_main": photo_main,
             "photo_alt1": photo_alt1,
@@ -443,7 +456,7 @@ class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHi
         return RowResult(
             row_number=row_number,
             natural_key=natural_key,
-            action="update" if existing else "create",
+            action=action,
             cleaned=cleaned if not errors else None,
             errors=errors,
         )
@@ -475,13 +488,9 @@ class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHi
         product.rating = cleaned["rating"]
         product.save()
 
-        # Tamaños/precios y acordes se reemplazan por lo que diga la fila.
-        product.size_prices.all().delete()
-        ProductSize.objects.bulk_create([
-            ProductSize(product=product, size=s["size"], sale_price=s["sale_price"], purchase_price=s["purchase_price"])
-            for s in cleaned["sizes"]
-        ])
-
+        # Acordes/notas se reemplazan por lo que diga esta fila (en un
+        # archivo bien llenado todas las filas de la misma fragancia traen
+        # los mismos acordes/notas, así que da igual cuál "gane").
         product.accords.all().delete()
         ProductAccord.objects.bulk_create([
             ProductAccord(product=product, family_id=family_id, order=i)
@@ -492,12 +501,21 @@ class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHi
         product.notes_heart.set(cleaned["notes_heart_ids"])
         product.notes_base.set(cleaned["notes_base_ids"])
 
-        # El stock solo se toca para las bodegas/tamaños que sí vinieron en
-        # la plantilla — una bodega que no fue columna en este archivo (ej.
-        # se desactivó después de descargar la plantilla) queda intacta.
+        # El tamaño/precio de ESTA fila se agrega o actualiza sin tocar las
+        # demás presentaciones que ya tenga la fragancia — así varias filas
+        # con la misma marca+nombre y distinto ml se van sumando a la misma
+        # ficha en vez de reemplazarse entre sí.
+        ProductSize.objects.update_or_create(
+            product=product, size=cleaned["size"],
+            defaults={"sale_price": cleaned["sale_price"], "purchase_price": cleaned["purchase_price"]},
+        )
+
+        # Igual con el stock: solo se toca la bodega/tamaño de esta fila —
+        # una bodega que no fue columna en este archivo (ej. se desactivó
+        # después de descargar la plantilla) queda intacta.
         for entry in cleaned["stock"]:
             Stock.objects.update_or_create(
-                product=product, warehouse_id=entry["warehouse_id"], size=entry["size"],
+                product=product, warehouse_id=entry["warehouse_id"], size=cleaned["size"],
                 defaults={"quantity": entry["quantity"]},
             )
 

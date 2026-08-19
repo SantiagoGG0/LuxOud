@@ -118,12 +118,13 @@ class ProductExcelImportTests(TestCase):
         rows = [{
             "marca": "Dior",
             "nombre": "Sauvage",
+            "tamano_ml": 100,
+            "precio_venta": 200000,
+            "precio_compra": 120000,
             "genero": "Masculino",
             "notas_fondo": "Sándalo",
             "acorde_1": "Amaderado",
-            "precio_venta_100": 200000,
-            "precio_compra_100": 120000,
-            f"stock_{self.warehouse.pk}_100": 10,
+            f"stock_{self.warehouse.pk}": 10,
         }]
         response, preview = self._upload_and_confirm(rows)
 
@@ -142,11 +143,11 @@ class ProductExcelImportTests(TestCase):
         self.assertEqual(product.stock, 10)
 
     def test_import_updates_existing_product_instead_of_duplicating(self):
-        rows = [{"marca": "Dior", "nombre": "Sauvage", "genero": "Masculino", "precio_venta_50": 100000}]
+        rows = [{"marca": "Dior", "nombre": "Sauvage", "tamano_ml": 50, "precio_venta": 100000, "genero": "Masculino"}]
         self._upload_and_confirm(rows)
         self.assertEqual(Product.objects.filter(brand=self.brand, name="Sauvage").count(), 1)
 
-        rows[0]["precio_venta_50"] = 130000
+        rows[0]["precio_venta"] = 130000
         self._upload_and_confirm(rows)
 
         self.assertEqual(Product.objects.filter(brand=self.brand, name="Sauvage").count(), 1)
@@ -154,9 +155,41 @@ class ProductExcelImportTests(TestCase):
         self.assertEqual(ProductSize.objects.get(product=product, size=50).sale_price, 130000)
 
     def test_import_row_with_unknown_note_is_not_committed(self):
-        rows = [{"marca": "Dior", "nombre": "Fake", "genero": "Masculino", "notas_fondo": "NoExiste", "precio_venta_50": 90000}]
+        rows = [{"marca": "Dior", "nombre": "Fake", "tamano_ml": 50, "precio_venta": 90000, "genero": "Masculino", "notas_fondo": "NoExiste"}]
         response, preview = self._upload_and_confirm(rows)
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(preview, "1 con error")
         self.assertFalse(Product.objects.filter(name="Fake").exists())
+
+    def test_two_rows_same_name_different_size_become_one_product_with_two_presentations(self):
+        # El pedido explícito: la misma fragancia (misma marca+nombre) en
+        # varias filas con distinto ml no debe duplicar la fragancia — se
+        # reconoce por el nombre y se le agrega la otra presentación.
+        rows = [
+            {"marca": "Dior", "nombre": "Sauvage", "tamano_ml": 50, "precio_venta": 100000, "precio_compra": 60000, "genero": "Masculino"},
+            {"marca": "Dior", "nombre": "Sauvage", "tamano_ml": 100, "precio_venta": 180000, "precio_compra": 110000, "genero": "Masculino"},
+        ]
+        response, preview = self._upload_and_confirm(rows)
+
+        self.assertEqual(response.status_code, 200)
+        # Solo la primera fila cuenta como "se creará" -- la segunda es la
+        # misma fragancia ganando una presentación nueva.
+        self.assertContains(preview, "1 se creará")
+        self.assertContains(preview, "1 se actualizará")
+
+        self.assertEqual(Product.objects.filter(brand=self.brand, name="Sauvage").count(), 1)
+        product = Product.objects.get(brand=self.brand, name="Sauvage")
+        sizes = {sp.size: sp.sale_price for sp in ProductSize.objects.filter(product=product)}
+        self.assertEqual(sizes, {50: 100000, 100: 180000})
+
+    def test_adding_a_new_presentation_later_does_not_remove_the_existing_one(self):
+        first = [{"marca": "Dior", "nombre": "Sauvage", "tamano_ml": 50, "precio_venta": 100000, "genero": "Masculino"}]
+        self._upload_and_confirm(first)
+
+        second = [{"marca": "Dior", "nombre": "Sauvage", "tamano_ml": 100, "precio_venta": 180000, "genero": "Masculino"}]
+        self._upload_and_confirm(second)
+
+        product = Product.objects.get(brand=self.brand, name="Sauvage")
+        sizes = set(ProductSize.objects.filter(product=product).values_list("size", flat=True))
+        self.assertEqual(sizes, {50, 100})

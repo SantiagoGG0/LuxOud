@@ -201,7 +201,15 @@ class ExcelImportAdminMixin:
 
     Las vistas se registran a mano desde el `get_urls()` de cada
     ModelAdmin (mismo patrón que `ProductAdmin.get_urls()` ya usa para
-    `product-info/`), envueltas en `self.admin_site.admin_view(...)`."""
+    `product-info/`), envueltas en `self.admin_site.admin_view(...)`.
+
+    `import_parse_row` recibe un `context` — un dict común a todas las
+    filas de la misma subida (se crea una vez por archivo, no por fila) —
+    para que un importador pueda recordar algo entre filas sin guardar
+    estado en `self` (el ModelAdmin se reutiliza entre peticiones, así
+    que no es seguro guardar ahí nada específico de una subida). Lo usa
+    Fragancias para saber si el nombre de una fila ya apareció antes en
+    el mismo archivo (misma fragancia, otro tamaño)."""
 
     import_title = ""
     import_columns = []
@@ -212,7 +220,7 @@ class ExcelImportAdminMixin:
     def import_help_sheets(self):
         return {}
 
-    def import_parse_row(self, request, row_number, cell_values):
+    def import_parse_row(self, request, row_number, cell_values, context):
         raise NotImplementedError
 
     def import_commit_row(self, request, cleaned):
@@ -265,7 +273,8 @@ class ExcelImportAdminMixin:
                 context = self._import_form_context(request, error=str(exc))
                 return TemplateResponse(request, "admin/excel_import_form.html", context)
 
-            results = [self.import_parse_row(request, i, cell_values) for i, cell_values in enumerate(rows, start=3)]
+            context = {}
+            results = [self.import_parse_row(request, i, cell_values, context) for i, cell_values in enumerate(rows, start=3)]
 
             request.session[self._import_session_key()] = [
                 {
