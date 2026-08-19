@@ -3,17 +3,23 @@ from collections import defaultdict
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.forms import BaseInlineFormSet
+from django.urls import path
 from simple_history.admin import SimpleHistoryAdmin
 
 from luxoud.admin_utils import ThousandsFormattedAdminMixin
 from luxoud.excel_export import ExcelColumn, ExcelExportAdminMixin
+from luxoud.excel_import import ExcelImportAdminMixin, ImportColumn, RowResult, parse_bool
 
 from .models import Stock, Transfer, TransferItem, Warehouse
 from .services import available_for_transfer
 
 
+def _text(value):
+    return str(value).strip() if value not in (None, "") else ""
+
+
 @admin.register(Warehouse)
-class WarehouseAdmin(ExcelExportAdminMixin, admin.ModelAdmin):
+class WarehouseAdmin(ExcelExportAdminMixin, ExcelImportAdminMixin, admin.ModelAdmin):
     # Las existencias ya no son una sección aparte del admin — se cargan
     # directamente en Fragancias (catalog.ProductAdmin → StockInline). Este
     # export de "Inventario por bodega" se queda aquí (antes vivía en un
@@ -25,6 +31,58 @@ class WarehouseAdmin(ExcelExportAdminMixin, admin.ModelAdmin):
     @admin.display(description="celdas de existencia")
     def stock_cells(self, obj):
         return obj.stocks.count()
+
+    def get_urls(self):
+        urls = [
+            path("import-template/", self.admin_site.admin_view(self.import_template_view), name="warehouses_warehouse_import_template"),
+            path("import/", self.admin_site.admin_view(self.import_upload_view), name="warehouses_warehouse_import"),
+            path("import/confirm/", self.admin_site.admin_view(self.import_confirm_view), name="warehouses_warehouse_import_confirm"),
+        ]
+        return urls + super().get_urls()
+
+    import_title = "Bodegas"
+    import_columns = [
+        ImportColumn("name", "Nombre", required=True),
+        ImportColumn("address", "Dirección"),
+        ImportColumn("is_main", "Es principal (Sí/No)", help_text="Sí/No. Se usa como bodega por defecto para compras/ventas nuevas."),
+        ImportColumn("is_active", "Activa (Sí/No)", help_text="Sí/No — vacío se toma como Sí."),
+        ImportColumn("notes", "Notas"),
+    ]
+
+    def import_parse_row(self, request, row_number, cell_values):
+        cell_values = list(cell_values) + [None] * (len(self.import_columns) - len(cell_values))
+        name, address, is_main, is_active, notes = cell_values[:5]
+        name = _text(name)
+        errors = []
+        if not name:
+            errors.append("El nombre es obligatorio.")
+        existing = Warehouse.objects.filter(name__iexact=name).first() if name else None
+        cleaned = {
+            "name": name,
+            "address": _text(address),
+            "is_main": parse_bool(is_main, default=False),
+            "is_active": parse_bool(is_active, default=True),
+            "notes": _text(notes),
+        }
+        return RowResult(
+            row_number=row_number,
+            natural_key=name or f"(fila {row_number})",
+            action="update" if existing else "create",
+            cleaned=cleaned if not errors else None,
+            errors=errors,
+        )
+
+    def import_commit_row(self, request, cleaned):
+        obj = Warehouse.objects.filter(name__iexact=cleaned["name"]).first()
+        created = obj is None
+        obj = obj or Warehouse(name=cleaned["name"])
+        obj.name = cleaned["name"]
+        obj.address = cleaned["address"]
+        obj.is_main = cleaned["is_main"]
+        obj.is_active = cleaned["is_active"]
+        obj.notes = cleaned["notes"]
+        obj.save()
+        return obj, created
 
     excel_title = "Inventario por bodega"
     excel_row_source = staticmethod(

@@ -359,7 +359,7 @@ body.cart-open .cart-drawer { transform: translateX(0); animation: lo-slide .45s
 .cart-line__img .placeholder { font-family: 'Montserrat', sans-serif; font-size: 8px; color: var(--muted-3); }
 .cart-line__info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .cart-line__brand { font-family: 'Montserrat', sans-serif; font-size: 9px; letter-spacing: .16em; color: var(--muted-2); }
-.cart-line__name { font-family: 'Montserrat', sans-serif; font-weight: 600; font-size: 18px; }
+.cart-line__name { font-family: 'Montserrat', sans-serif; font-weight: 600; font-size: 18px; overflow-wrap: break-word; }
 .cart-line__size { font-family: 'Montserrat', sans-serif; font-size: 10px; color: var(--muted-3); }
 .cart-line__side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .cart-line__remove { cursor: pointer; color: var(--muted-3); font-size: 15px; }
@@ -571,7 +571,7 @@ body.search-open .lo-search-overlay { transform: translateY(0); }
 }
 
 .lo-filters-toggle { display: none; }
-@media (max-width: 640px) {
+@media (max-width: 860px) {
   .lo-filters-toggle {
     display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
     padding: 15px 18px; border: 1px solid var(--line-mid); background: var(--paper); color: var(--ink);
@@ -602,4 +602,8 @@ body.search-open .lo-search-overlay { transform: translateY(0); }
   .lo-intro .lo-contact__actions { justify-content: center; }
   .lo-catalog-head { flex-direction: column; align-items: center; justify-content: flex-start; gap: 16px; }
   .lo-catalog-head > div:first-child { width: 100%; }
+  .lo-evolution__seg-label b, .lo-evolution__seg-label em { white-space: normal; overflow-wrap: break-word; }
+  .lo-search-form { flex-wrap: wrap; }
+  .lo-search-form input { flex: 1 1 100%; font-size: clamp(18px, 5vw, 34px); }
+  .lo-search-form button { flex: none; }
 }

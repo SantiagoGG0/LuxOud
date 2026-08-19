@@ -6,13 +6,32 @@ from django.utils.html import format_html
 from simple_history.admin import SimpleHistoryAdmin
 
 from luxoud.admin_utils import ThousandsFormattedAdminMixin
-from warehouses.models import Stock
+from luxoud.excel_import import ExcelImportAdminMixin, ImportColumn, RowResult, download_image, match_choice, parse_bool
+from warehouses.models import Stock, Warehouse
 
-from .models import Brand, Note, Product, ProductAccord, ProductSize, Review, ScentFamily
+from .models import (
+    AVAILABLE_SIZE_CHOICES,
+    CLIMATE_CHOICES,
+    CONCENTRATION_CHOICES,
+    GENDER_CHOICES,
+    MOMENT_CHOICES,
+    OCCASION_CHOICES,
+    Brand,
+    Note,
+    Product,
+    ProductAccord,
+    ProductSize,
+    Review,
+    ScentFamily,
+)
 
 
 def money(value):
     return f"${value:,.0f}".replace(",", ".")
+
+
+def _text(value):
+    return str(value).strip() if value not in (None, "") else ""
 
 
 class ReviewInline(ThousandsFormattedAdminMixin, admin.TabularInline):
@@ -97,7 +116,7 @@ class NoteAdmin(admin.ModelAdmin):
 
 
 @admin.register(Product)
-class ProductAdmin(ThousandsFormattedAdminMixin, SimpleHistoryAdmin):
+class ProductAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, SimpleHistoryAdmin):
     list_display = ("name", "brand", "gender", "country", "concentration", "price_range_display", "stock", "stock_tone_display", "is_bestseller", "is_new", "rating", "reviews_count")
     list_filter = ("brand", "gender", "country", "concentration", "is_bestseller", "is_new")
     search_fields = ("name", "brand__name")
@@ -148,6 +167,9 @@ class ProductAdmin(ThousandsFormattedAdminMixin, SimpleHistoryAdmin):
     def get_urls(self):
         urls = [
             path("product-info/", self.admin_site.admin_view(self.product_info_view), name="catalog_product_info"),
+            path("import-template/", self.admin_site.admin_view(self.import_template_view), name="catalog_product_import_template"),
+            path("import/", self.admin_site.admin_view(self.import_upload_view), name="catalog_product_import"),
+            path("import/confirm/", self.admin_site.admin_view(self.import_confirm_view), name="catalog_product_import_confirm"),
         ]
         return urls + super().get_urls()
 
@@ -181,6 +203,321 @@ class ProductAdmin(ThousandsFormattedAdminMixin, SimpleHistoryAdmin):
             for sp in size_prices
         ]
         return JsonResponse({"sizes": sizes})
+
+    # ------------------------------------------------------------------
+    # Carga masiva desde Excel
+    # ------------------------------------------------------------------
+
+    import_title = "Fragancias"
+    import_columns = [
+        ImportColumn("marca", "Marca", required=True, help_text="Si no existe, se crea sola."),
+        ImportColumn("nombre", "Nombre", required=True),
+        ImportColumn("genero", "Género", required=True, help_text="Masculino, Femenino o Unisex."),
+        ImportColumn("pais", "País"),
+        ImportColumn("concentracion", "Concentración", help_text="Extrait de Parfum, Eau de Parfum, Eau de Toilette, Eau de Cologne o Eau Fraiche."),
+        ImportColumn("ml_referencia", "ML de referencia"),
+        ImportColumn("duracion", "Duración aproximada", help_text="Ej: 6-8 horas"),
+        ImportColumn("anio", "Año"),
+        ImportColumn("perfil", "Perfil", help_text="Ej: Amaderado especiado"),
+        ImportColumn("descripcion", "Descripción"),
+        ImportColumn("proyeccion", "Proyección (0-100)"),
+        ImportColumn("momento", "Momento", help_text="Día o Noche."),
+        ImportColumn("clima", "Clima", help_text="Cálido o Frío."),
+        ImportColumn("ocasion", "Ocasión", help_text="Diario, Cita o Evento."),
+        ImportColumn("mas_vendido", "Más vendido (Sí/No)"),
+        ImportColumn("nuevo", "Nuevo (Sí/No)"),
+        ImportColumn("calificacion", "Calificación"),
+        ImportColumn("notas_salida", "Notas de salida", help_text="Nombres separados por coma. Deben existir ya en Notas olfativas."),
+        ImportColumn("notas_corazon", "Notas de corazón", help_text="Nombres separados por coma. Deben existir ya en Notas olfativas."),
+        ImportColumn("notas_fondo", "Notas de fondo", help_text="Nombres separados por coma. Deben existir ya en Notas olfativas."),
+        ImportColumn("acorde_1", "Acorde 1", help_text="Nombre de una familia olfativa ya existente."),
+        ImportColumn("acorde_2", "Acorde 2"),
+        ImportColumn("acorde_3", "Acorde 3"),
+        ImportColumn("acorde_4", "Acorde 4"),
+        ImportColumn("foto_principal", "Foto principal (enlace)", help_text="Enlace directo a la imagen (http/https). Opcional."),
+        ImportColumn("foto_angulo_2", "Foto — ángulo 2 (enlace)"),
+        ImportColumn("foto_angulo_3", "Foto — ángulo 3 (enlace)"),
+    ] + [
+        col
+        for size in AVAILABLE_SIZE_CHOICES
+        for col in (
+            ImportColumn(f"precio_venta_{size}", f"Precio venta {size}ml (COP)", help_text="Vacío = esta fragancia no viene en este tamaño."),
+            ImportColumn(f"precio_compra_{size}", f"Precio compra {size}ml (COP)", help_text="Vacío = 0."),
+        )
+    ]
+
+    def import_template_extra_columns(self):
+        columns = []
+        for warehouse in Warehouse.objects.filter(is_active=True).order_by("name"):
+            for size in AVAILABLE_SIZE_CHOICES:
+                columns.append(ImportColumn(
+                    f"stock_{warehouse.pk}_{size}", f"Stock {size}ml — {warehouse.name}",
+                    help_text="Cantidad inicial en esta bodega para este tamaño. Vacío = no se toca.",
+                ))
+        return columns
+
+    def import_help_sheets(self):
+        return {
+            "Marcas": list(Brand.objects.order_by("name").values_list("name", flat=True)),
+            "Notas": list(Note.objects.order_by("name").values_list("name", flat=True)),
+            "Familias olfativas": list(ScentFamily.objects.order_by("name").values_list("name", flat=True)),
+            "Bodegas activas": list(Warehouse.objects.filter(is_active=True).order_by("name").values_list("name", flat=True)),
+        }
+
+    def import_parse_row(self, request, row_number, cell_values):
+        columns = list(self.import_columns) + list(self.import_template_extra_columns())
+        cell_values = list(cell_values) + [None] * (len(columns) - len(cell_values))
+        raw = dict(zip((c.key for c in columns), cell_values))
+        errors = []
+
+        brand_name = _text(raw["marca"])
+        name = _text(raw["nombre"])
+        natural_key = f"{brand_name} — {name}" if brand_name or name else f"(fila {row_number})"
+        if not brand_name:
+            errors.append("La marca es obligatoria.")
+        if not name:
+            errors.append("El nombre es obligatorio.")
+
+        gender = match_choice(raw["genero"], GENDER_CHOICES)
+        if not gender:
+            errors.append(f"Género inválido: '{raw['genero']}'. Debe ser Masculino, Femenino o Unisex.")
+
+        def _optional_choice(key, choices, label):
+            if not _text(raw[key]):
+                return ""
+            matched = match_choice(raw[key], choices)
+            if not matched:
+                errors.append(f"{label} inválido: '{raw[key]}'.")
+            return matched or ""
+
+        concentration = _optional_choice("concentracion", CONCENTRATION_CHOICES, "Concentración")
+        moment = _optional_choice("momento", MOMENT_CHOICES, "Momento")
+        climate = _optional_choice("clima", CLIMATE_CHOICES, "Clima")
+        occasion = _optional_choice("ocasion", OCCASION_CHOICES, "Ocasión")
+
+        def _int(key, label, default=None, min_value=None, max_value=None):
+            value = raw[key]
+            if value in (None, ""):
+                return default
+            try:
+                n = int(value)
+            except (TypeError, ValueError):
+                errors.append(f"{label} debe ser un número entero.")
+                return default
+            if min_value is not None and n < min_value:
+                errors.append(f"{label} no puede ser menor a {min_value}.")
+            if max_value is not None and n > max_value:
+                errors.append(f"{label} no puede ser mayor a {max_value}.")
+            return n
+
+        volume_ml = _int("ml_referencia", "ML de referencia")
+        release_year = _int("anio", "Año")
+        projection = _int("proyeccion", "Proyección", default=60, min_value=0, max_value=100)
+        if projection is None:
+            projection = 60
+
+        rating = "0"
+        rating_raw = raw["calificacion"]
+        if rating_raw not in (None, ""):
+            try:
+                rating = str(float(str(rating_raw).replace(",", ".")))
+            except ValueError:
+                errors.append("La calificación debe ser un número.")
+
+        def _notes(key, label):
+            tokens = [t.strip() for t in _text(raw[key]).split(",") if t.strip()]
+            ids = []
+            for token in tokens:
+                note = Note.objects.filter(name__iexact=token).first()
+                if not note:
+                    errors.append(f"{label}: la nota '{token}' no existe.")
+                else:
+                    ids.append(note.pk)
+            return ids
+
+        notes_top_ids = _notes("notas_salida", "Notas de salida")
+        notes_heart_ids = _notes("notas_corazon", "Notas de corazón")
+        notes_base_ids = _notes("notas_fondo", "Notas de fondo")
+
+        accord_family_ids = []
+        for key in ("acorde_1", "acorde_2", "acorde_3", "acorde_4"):
+            token = _text(raw[key])
+            if not token:
+                continue
+            family = ScentFamily.objects.filter(name__iexact=token).first()
+            if not family:
+                errors.append(f"Acorde: la familia olfativa '{token}' no existe.")
+            else:
+                accord_family_ids.append(family.pk)
+
+        sizes = []
+        for size in AVAILABLE_SIZE_CHOICES:
+            sale_raw, purchase_raw = raw[f"precio_venta_{size}"], raw[f"precio_compra_{size}"]
+            if sale_raw in (None, ""):
+                if purchase_raw not in (None, ""):
+                    errors.append(f"Tamaño {size}ml: hay precio de compra pero no de venta.")
+                continue
+            try:
+                sale_price = int(sale_raw)
+            except (TypeError, ValueError):
+                errors.append(f"Tamaño {size}ml: el precio de venta debe ser un número.")
+                continue
+            purchase_price = 0
+            if purchase_raw not in (None, ""):
+                try:
+                    purchase_price = int(purchase_raw)
+                except (TypeError, ValueError):
+                    errors.append(f"Tamaño {size}ml: el precio de compra debe ser un número.")
+            sizes.append({"size": size, "sale_price": sale_price, "purchase_price": purchase_price})
+
+        if not sizes and not errors:
+            errors.append("Debe tener al menos un tamaño con precio de venta.")
+
+        valid_sizes = {s["size"] for s in sizes}
+        stock = []
+        for column in self.import_template_extra_columns():
+            _, warehouse_id_str, size_str = column.key.split("_")
+            warehouse_id, size = int(warehouse_id_str), int(size_str)
+            qty_raw = raw.get(column.key)
+            if qty_raw in (None, ""):
+                continue
+            try:
+                qty = int(qty_raw)
+            except (TypeError, ValueError):
+                errors.append(f"{column.label}: la cantidad debe ser un número entero.")
+                continue
+            if qty < 0:
+                errors.append(f"{column.label}: la cantidad no puede ser negativa.")
+                continue
+            if size not in valid_sizes:
+                errors.append(f"{column.label}: no se puede cargar stock de {size}ml porque ese tamaño no tiene precio de venta en esta fila.")
+                continue
+            stock.append({"warehouse_id": warehouse_id, "size": size, "quantity": qty})
+
+        def _url(key, label):
+            text = _text(raw[key])
+            if not text:
+                return ""
+            if not text.lower().startswith(("http://", "https://")):
+                errors.append(f"{label}: el enlace debe empezar por http:// o https://.")
+                return ""
+            return text
+
+        photo_main = _url("foto_principal", "Foto principal")
+        photo_alt1 = _url("foto_angulo_2", "Foto — ángulo 2")
+        photo_alt2 = _url("foto_angulo_3", "Foto — ángulo 3")
+
+        existing = None
+        if brand_name and name:
+            existing = Product.objects.filter(brand__name__iexact=brand_name, name__iexact=name).first()
+
+        cleaned = {
+            "brand_name": brand_name,
+            "name": name,
+            "gender": gender or "",
+            "country": _text(raw["pais"]),
+            "concentration": concentration,
+            "volume_ml": volume_ml,
+            "longevity": _text(raw["duracion"]),
+            "release_year": release_year,
+            "profile": _text(raw["perfil"]),
+            "description": _text(raw["descripcion"]),
+            "projection": projection,
+            "moment": moment,
+            "climate": climate,
+            "occasion": occasion,
+            "is_bestseller": parse_bool(raw["mas_vendido"]),
+            "is_new": parse_bool(raw["nuevo"]),
+            "rating": rating,
+            "notes_top_ids": notes_top_ids,
+            "notes_heart_ids": notes_heart_ids,
+            "notes_base_ids": notes_base_ids,
+            "accord_family_ids": accord_family_ids,
+            "sizes": sizes,
+            "stock": stock,
+            "photo_main": photo_main,
+            "photo_alt1": photo_alt1,
+            "photo_alt2": photo_alt2,
+        }
+
+        return RowResult(
+            row_number=row_number,
+            natural_key=natural_key,
+            action="update" if existing else "create",
+            cleaned=cleaned if not errors else None,
+            errors=errors,
+        )
+
+    def import_commit_row(self, request, cleaned):
+        brand = Brand.objects.filter(name__iexact=cleaned["brand_name"]).first()
+        if not brand:
+            brand = Brand.objects.create(name=cleaned["brand_name"])
+
+        product = Product.objects.filter(brand=brand, name__iexact=cleaned["name"]).first()
+        created = product is None
+        product = product or Product(brand=brand)
+        product.brand = brand
+        product.name = cleaned["name"]
+        product.gender = cleaned["gender"]
+        product.country = cleaned["country"]
+        product.concentration = cleaned["concentration"]
+        product.volume_ml = cleaned["volume_ml"]
+        product.longevity = cleaned["longevity"]
+        product.release_year = cleaned["release_year"]
+        product.profile = cleaned["profile"]
+        product.description = cleaned["description"]
+        product.projection = cleaned["projection"]
+        product.moment = cleaned["moment"]
+        product.climate = cleaned["climate"]
+        product.occasion = cleaned["occasion"]
+        product.is_bestseller = cleaned["is_bestseller"]
+        product.is_new = cleaned["is_new"]
+        product.rating = cleaned["rating"]
+        product.save()
+
+        # Tamaños/precios y acordes se reemplazan por lo que diga la fila.
+        product.size_prices.all().delete()
+        ProductSize.objects.bulk_create([
+            ProductSize(product=product, size=s["size"], sale_price=s["sale_price"], purchase_price=s["purchase_price"])
+            for s in cleaned["sizes"]
+        ])
+
+        product.accords.all().delete()
+        ProductAccord.objects.bulk_create([
+            ProductAccord(product=product, family_id=family_id, order=i)
+            for i, family_id in enumerate(cleaned["accord_family_ids"])
+        ])
+
+        product.notes_top.set(cleaned["notes_top_ids"])
+        product.notes_heart.set(cleaned["notes_heart_ids"])
+        product.notes_base.set(cleaned["notes_base_ids"])
+
+        # El stock solo se toca para las bodegas/tamaños que sí vinieron en
+        # la plantilla — una bodega que no fue columna en este archivo (ej.
+        # se desactivó después de descargar la plantilla) queda intacta.
+        for entry in cleaned["stock"]:
+            Stock.objects.update_or_create(
+                product=product, warehouse_id=entry["warehouse_id"], size=entry["size"],
+                defaults={"quantity": entry["quantity"]},
+            )
+
+        warnings = []
+        for field_name, url, label in (
+            ("main_image", cleaned["photo_main"], "foto principal"),
+            ("alt_image_1", cleaned["photo_alt1"], "foto — ángulo 2"),
+            ("alt_image_2", cleaned["photo_alt2"], "foto — ángulo 3"),
+        ):
+            if not url:
+                continue
+            content = download_image(url)
+            if content:
+                getattr(product, field_name).save(content.name, content, save=True)
+            else:
+                warnings.append(f"no se pudo descargar la {label}")
+        if warnings:
+            product._import_warnings = warnings
+
+        return product, created
 
     @admin.display(description="disponibilidad")
     def stock_tone_display(self, obj):

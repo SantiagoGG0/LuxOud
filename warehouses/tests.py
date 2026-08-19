@@ -1,9 +1,15 @@
+import io
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 
+from openpyxl import Workbook
+
 from catalog.models import Brand, Product, ProductSize
+from .admin import WarehouseAdmin
 from .models import Stock, Transfer, TransferItem, Warehouse
 from .services import adjust_stock
 
@@ -221,3 +227,59 @@ class TransferAdminTests(TestCase):
         self.assertEqual(Transfer.objects.count(), 0)
         self.assertEqual(TransferItem.objects.count(), 0)
         self.assertEqual(Stock.objects.get(warehouse=self.origin, product=self.product, size=100).quantity, 10)
+
+
+def _build_import_workbook(admin_instance, rows):
+    columns = list(admin_instance.import_columns) + list(admin_instance.import_template_extra_columns())
+    wb = Workbook()
+    ws = wb.active
+    ws.append([c.label for c in columns])
+    ws.append([c.label for c in columns])
+    for row in rows:
+        ws.append([row.get(c.key, "") for c in columns])
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    return SimpleUploadedFile("import.xlsx", buffer.read(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+class WarehouseExcelImportTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.admin_user = User.objects.create_superuser(username="admin", email="admin@example.com", password="pass1234")
+        self.client.force_login(self.admin_user)
+        self.admin_instance = WarehouseAdmin(Warehouse, admin_site=None)
+
+    def _upload_and_confirm(self, rows):
+        upload_file = _build_import_workbook(self.admin_instance, rows)
+        preview = self.client.post(reverse("admin:warehouses_warehouse_import"), {"file": upload_file})
+        self.assertEqual(preview.status_code, 200)
+        response = self.client.post(reverse("admin:warehouses_warehouse_import_confirm"), {}, follow=True)
+        return response, preview
+
+    def test_import_creates_and_then_updates_warehouse(self):
+        rows = [{"name": "Bodega Norte", "address": "Calle 1", "is_active": "Si"}]
+        response, preview = self._upload_and_confirm(rows)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(preview, "1 se creará")
+        warehouse = Warehouse.objects.get(name="Bodega Norte")
+        self.assertTrue(warehouse.is_active)
+
+        rows[0]["is_active"] = "No"
+        self._upload_and_confirm(rows)
+
+        self.assertEqual(Warehouse.objects.filter(name="Bodega Norte").count(), 1)
+        warehouse.refresh_from_db()
+        self.assertFalse(warehouse.is_active)
+
+    def test_import_row_missing_name_is_not_committed(self):
+        # La migración 0002 ya siembra una bodega "Bodega Principal" por
+        # defecto — se compara contra el conteo inicial, no contra 0.
+        baseline = Warehouse.objects.count()
+        rows = [{"name": "", "address": "Sin nombre"}]
+        response, preview = self._upload_and_confirm(rows)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(preview, "1 con error")
+        self.assertEqual(Warehouse.objects.count(), baseline)

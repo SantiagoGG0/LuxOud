@@ -1,8 +1,10 @@
 from django.contrib import admin
+from django.urls import path
 from simple_history.admin import SimpleHistoryAdmin
 
 from luxoud.admin_utils import ThousandsFormattedAdminMixin
 from luxoud.excel_export import ExcelColumn, ExcelExportAdminMixin
+from luxoud.excel_import import ExcelImportAdminMixin, ImportColumn, RowResult
 
 from .models import Purchase, Supplier
 
@@ -11,14 +13,67 @@ def money(value):
     return f"${value:,.0f}".replace(",", ".")
 
 
+def _text(value):
+    return str(value).strip() if value not in (None, "") else ""
+
+
 @admin.register(Supplier)
-class SupplierAdmin(ThousandsFormattedAdminMixin, admin.ModelAdmin):
+class SupplierAdmin(ThousandsFormattedAdminMixin, ExcelImportAdminMixin, admin.ModelAdmin):
     list_display = ("name", "contact_phone", "contact_email", "purchase_count")
     search_fields = ("name", "contact_phone", "contact_email")
 
     @admin.display(description="compras registradas")
     def purchase_count(self, obj):
         return obj.purchases.count()
+
+    def get_urls(self):
+        urls = [
+            path("import-template/", self.admin_site.admin_view(self.import_template_view), name="purchases_supplier_import_template"),
+            path("import/", self.admin_site.admin_view(self.import_upload_view), name="purchases_supplier_import"),
+            path("import/confirm/", self.admin_site.admin_view(self.import_confirm_view), name="purchases_supplier_import_confirm"),
+        ]
+        return urls + super().get_urls()
+
+    import_title = "Proveedores"
+    import_columns = [
+        ImportColumn("name", "Nombre", required=True),
+        ImportColumn("contact_phone", "Teléfono"),
+        ImportColumn("contact_email", "Correo"),
+        ImportColumn("notes", "Notas"),
+    ]
+
+    def import_parse_row(self, request, row_number, cell_values):
+        cell_values = list(cell_values) + [None] * (len(self.import_columns) - len(cell_values))
+        name, phone, email, notes = cell_values[:4]
+        name = _text(name)
+        errors = []
+        if not name:
+            errors.append("El nombre es obligatorio.")
+        existing = Supplier.objects.filter(name__iexact=name).first() if name else None
+        cleaned = {
+            "name": name,
+            "contact_phone": _text(phone),
+            "contact_email": _text(email),
+            "notes": _text(notes),
+        }
+        return RowResult(
+            row_number=row_number,
+            natural_key=name or f"(fila {row_number})",
+            action="update" if existing else "create",
+            cleaned=cleaned if not errors else None,
+            errors=errors,
+        )
+
+    def import_commit_row(self, request, cleaned):
+        obj = Supplier.objects.filter(name__iexact=cleaned["name"]).first()
+        created = obj is None
+        obj = obj or Supplier(name=cleaned["name"])
+        obj.name = cleaned["name"]
+        obj.contact_phone = cleaned["contact_phone"]
+        obj.contact_email = cleaned["contact_email"]
+        obj.notes = cleaned["notes"]
+        obj.save()
+        return obj, created
 
 
 @admin.register(Purchase)

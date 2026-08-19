@@ -1,0 +1,90 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% load jazzmin %}
+{% get_jazzmin_ui_tweaks as jazzmin_ui %}
+
+{% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} excel-import-preview{% endblock %}
+
+{% block breadcrumbs %}
+<ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{% url 'admin:index' %}">{% trans 'Home' %}</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a></li>
+    <li class="breadcrumb-item"><a href="../">{{ opts.verbose_name_plural|capfirst }}</a></li>
+    <li class="breadcrumb-item active">{% trans 'Previsualizar importación' %}</li>
+</ol>
+{% endblock %}
+
+{% block content_title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="card card-outline">
+        <div class="card-header with-border">
+            <h4 class="card-title">Previsualización — {{ import_title }}</h4>
+        </div>
+        <div class="card-body">
+            <p>
+                <strong>{{ total_count }}</strong> fila{{ total_count|pluralize }} en el archivo:
+                <span class="lux-badge lux-badge--ok">{{ created_count }} se crear{{ created_count|pluralize:"á,án" }}</span>
+                <span class="lux-badge lux-badge--warn">{{ updated_count }} se actualizar{{ updated_count|pluralize:"á,án" }}</span>
+                {% if error_count %}
+                    <span class="lux-badge lux-badge--danger">{{ error_count }} con error{{ error_count|pluralize }}</span>
+                {% endif %}
+            </p>
+
+            {% if error_count %}
+                <div class="alert alert-warning">
+                    Las filas con error se van a <strong>omitir</strong> al confirmar — no bloquean el resto. Corrígelas y vuelve a subir el archivo si también las quieres cargar.
+                </div>
+                <div class="table-responsive mb-4">
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr><th>Fila</th><th>Registro</th><th>Errores</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for r in results %}
+                                {% if not r.ok %}
+                                <tr>
+                                    <td>{{ r.row_number }}</td>
+                                    <td>{{ r.natural_key }}</td>
+                                    <td>
+                                        <ul class="mb-0">
+                                            {% for err in r.errors %}<li>{{ err }}</li>{% endfor %}
+                                        </ul>
+                                    </td>
+                                </tr>
+                                {% endif %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+
+            <div class="table-responsive mb-4">
+                <table class="table table-sm table-striped">
+                    <thead>
+                        <tr><th>Fila</th><th>Registro</th><th>Acción</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for r in results %}
+                            {% if r.ok %}
+                            <tr>
+                                <td>{{ r.row_number }}</td>
+                                <td>{{ r.natural_key }}</td>
+                                <td>{% if r.action == "create" %}Se creará{% else %}Se actualizará{% endif %}</td>
+                            </tr>
+                            {% endif %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <form method="post" action="{{ confirm_url }}">
+                {% csrf_token %}
+                <input type="submit" class="btn {{ jazzmin_ui.button_classes.primary }}" value="Confirmar importación" {% if not created_count and not updated_count %}disabled{% endif %}>
+                <a href="../" class="btn {{ jazzmin_ui.button_classes.secondary }}">Cancelar</a>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

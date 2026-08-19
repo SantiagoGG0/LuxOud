@@ -1,0 +1,56 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% load jazzmin %}
+{% get_jazzmin_ui_tweaks as jazzmin_ui %}
+
+{% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} excel-import-form{% endblock %}
+
+{% block breadcrumbs %}
+<ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{% url 'admin:index' %}">{% trans 'Home' %}</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a></li>
+    <li class="breadcrumb-item"><a href="../">{{ opts.verbose_name_plural|capfirst }}</a></li>
+    <li class="breadcrumb-item active">{% trans 'Importar desde Excel' %}</li>
+</ol>
+{% endblock %}
+
+{% block content_title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="card card-outline">
+        <div class="card-header with-border">
+            <h4 class="card-title">Importar {{ import_title }} desde Excel</h4>
+        </div>
+        <div class="card-body">
+            {% if error %}
+                <div class="alert alert-danger">{{ error }}</div>
+            {% endif %}
+
+            <p>
+                1. Descarga la plantilla, complétala (una fila por registro) y súbela aquí.<br>
+                2. Antes de guardar nada, se muestra una previsualización con lo que se va a crear/actualizar y cualquier error fila por fila.<br>
+                3. Solo se guarda al confirmar en esa pantalla — nada se toca todavía en este paso.
+            </p>
+            <p class="text-muted">
+                Las fotos se cargan pegando el enlace directo a cada imagen en las columnas correspondientes de la plantilla —
+                no hace falta adjuntar archivos aparte.
+            </p>
+
+            <a href="{{ template_download_url }}" class="btn {{ jazzmin_ui.button_classes.secondary }} mb-3">Descargar plantilla</a>
+
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="form-group">
+                    <label for="id_import_file">Archivo .xlsx</label>
+                    <input type="file" name="file" id="id_import_file" accept=".xlsx" class="form-control" required>
+                </div>
+                <div class="form-group mt-4">
+                    <input type="submit" class="btn {{ jazzmin_ui.button_classes.primary }}" value="Subir y previsualizar">
+                    <a href="../" class="btn {{ jazzmin_ui.button_classes.secondary }}">Cancelar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
